@@ -84,11 +84,8 @@ extern "C"
             return 0;
         }
 
-        if (rec->caller_version != REAPER_PLUGIN_VERSION || !LoadApi(rec->GetFunc))
-            return 0;
-
-        // Stays loaded but idle when it can't start: REAPER 7.86 can crash on quit after an entry point returned 0.
-        if (reafab::Register())
+        // Stays loaded but idle when it can't start: REAPER 7.86 crashes on quit after an entry point returned 0.
+        if (rec->caller_version == REAPER_PLUGIN_VERSION && LoadApi(rec->GetFunc) && reafab::Register())
             reafab::RegisterImGui();
         return 1;
     }

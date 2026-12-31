@@ -29,7 +29,7 @@ TEST(PluginEntryTest, LoadNamesTheFunctionThatReaperLacks)
         SCOPED_TRACE(name);
         ResetFakeReaper();
         fakeReaper.missingFunctions.insert(name);
-        EXPECT_EQ(LoadFakePlugin(), 0);
+        EXPECT_EQ(LoadFakePlugin(), 1); // idle
         EXPECT_TRUE(fakeReaper.registrations.empty());
         if (name == "ShowConsoleMsg") // which reports the others
             continue;
