@@ -11,6 +11,7 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 - Plug-in support can be extended practically endlessly with ReaScripting. See `scripts` folder for example.
 - Scripts can function purely as custom config files, programmatically control ReaFab itself, or both. Can be expanded to 'infinite page' controller by ReaScripting, e.g. switching between different ReaFab customized configurations.
 - ReaScript API functions `reaper.Fab_{Do, Dump, Get, Map, Clear}` for giving direct control input, dumping control map into file, getting absolute target plugin index and parameter and creating new and clearing control maps.
+- FX inside containers are not controlled.
 - If [ReaImGui](https://github.com/cfillion/reaimgui) is installed, registers ReaFab Monitor action, which opens up a small monitor window showing current control map for selected plugin on selected track.
 
 ### Installation and recommendations
@@ -18,6 +19,7 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 - Install platform specific library file into REAPER UserPlugins directory.
 - Set hardware MIDI controller encoders to MIDI Relative. E.g. in X-Touch Mini, set Encoder minval to Relative1. With Akai MPK series (those with endless encoders) use INC/DEC2 mode.
 - Map corresponding MIDI controls to ReaFab actions. Encoders in Relative mode.
+- Use momentary buttons, which send a value when pressed and 0 when released. ReaFab ignores the 0.
 - Using native REAPER actions to navigate tracks will 'increase productivity'.
 - Configure REAPER to 'Only allow one FX chain window open at a time, Open track FX window on track change, Only if any FX window is open'. Otherwise screen will get cluttered.
 
