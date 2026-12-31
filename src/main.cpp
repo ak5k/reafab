@@ -1,59 +1,95 @@
-#ifdef NDEBUG
-#define REAPERAPI_MINIMAL
-#define REAPERAPI_WANT_GetMediaTrackInfo_Value
-#define REAPERAPI_WANT_GetResourcePath
-#define REAPERAPI_WANT_GetSelectedTrack2
-#define REAPERAPI_WANT_GetTrackName
-#define REAPERAPI_WANT_ShowConsoleMsg
-#define REAPERAPI_WANT_TrackFX_GetCount
-#define REAPERAPI_WANT_TrackFX_GetFXGUID
-#define REAPERAPI_WANT_TrackFX_GetFXName
-#define REAPERAPI_WANT_TrackFX_GetFormattedParamValue
-#define REAPERAPI_WANT_TrackFX_GetNumParams
-#define REAPERAPI_WANT_TrackFX_GetOpen
-#define REAPERAPI_WANT_TrackFX_GetParam
-#define REAPERAPI_WANT_TrackFX_GetParamEx
-#define REAPERAPI_WANT_TrackFX_GetParamName
-#define REAPERAPI_WANT_TrackFX_GetParameterStepSizes
-#define REAPERAPI_WANT_TrackFX_SetParam
-#define REAPERAPI_WANT_TrackFX_Show
-#define REAPERAPI_WANT_plugin_getapi
-#define REAPERAPI_WANT_plugin_register
-#endif
+#include <stdio.h>
+
+#include <WDL/wdltypes.h>
 
 #define REAPERAPI_IMPLEMENT
 #include <reaper_plugin_functions.h>
 #define REAIMGUIAPI_IMPLEMENT
 #include <reaper_imgui_functions.h>
 
+// Has to come after the headers above, which define the API functions only in this file.
 #include "reafab.h"
 
-extern "C" {
-REAPER_PLUGIN_DLL_EXPORT int ReaperPluginEntry(
-    REAPER_PLUGIN_HINSTANCE hInstance,
-    reaper_plugin_info_t* rec)
+#define REQUIRED_API(name) {(void**)&name, #name}
+
+struct ApiImport
 {
-    (void)hInstance;
-    if (!rec) {
-        if (ImGui_GetVersion) {
-            reafab::RegisterImGui(true);
-        }
-        reafab::Register(false);
-        return 0;
-    }
-    else if (
-        rec->caller_version != REAPER_PLUGIN_VERSION ||
-        REAPERAPI_LoadAPI(rec->GetFunc)) {
-        return 0;
-    }
+    void** pointer;
+    const char* name;
+};
 
-    plugin_getapi = reinterpret_cast<decltype(plugin_getapi)>(
-        rec->GetFunc("plugin_getapi")); // used by reaper_imgui_functions.h
-
-    if (ImGui_GetVersion) {
-        reafab::RegisterImGui(true);
-    }
-    reafab::Register(true);
-    return 1;
+static void ReportMissingFunction(const char* name)
+{
+    char message[256] = "";
+    snprintf(
+        message,
+        sizeof(message),
+        "ReaFab is not loaded: this version of REAPER doesn't have the API function \"%s\".\n",
+        name
+    );
+    if (ShowConsoleMsg)
+        ShowConsoleMsg(message);
+    else
+        fputs(message, stderr);
 }
+
+static bool LoadApi(void* (*getFunction)(const char*))
+{
+    if (!getFunction)
+        return false;
+
+    // reaperapi-funcs.sh reports functions that are missing here.
+    const ApiImport imports[] = {
+        REQUIRED_API(ShowConsoleMsg), // first, so that it can report the others
+        REQUIRED_API(GetMediaTrackInfo_Value),
+        REQUIRED_API(GetResourcePath),
+        REQUIRED_API(GetSelectedTrack2),
+        REQUIRED_API(GetTrackName),
+        REQUIRED_API(TrackFX_GetCount),
+        REQUIRED_API(TrackFX_GetFXGUID),
+        REQUIRED_API(TrackFX_GetFXName),
+        REQUIRED_API(TrackFX_GetFormattedParamValue),
+        REQUIRED_API(TrackFX_GetNumParams),
+        REQUIRED_API(TrackFX_GetOpen),
+        REQUIRED_API(TrackFX_GetParamEx),
+        REQUIRED_API(TrackFX_GetParamName),
+        REQUIRED_API(TrackFX_GetParameterStepSizes),
+        REQUIRED_API(TrackFX_SetParam),
+        REQUIRED_API(TrackFX_Show),
+        REQUIRED_API(plugin_getapi), // reaper_imgui_functions.h uses it
+        REQUIRED_API(plugin_register),
+    };
+
+    for (const ApiImport& import : imports)
+    {
+        *import.pointer = getFunction(import.name);
+        if (!*import.pointer)
+        {
+            ReportMissingFunction(import.name);
+            return false;
+        }
+    }
+    return true;
+}
+
+extern "C"
+{
+    REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(REAPER_PLUGIN_HINSTANCE, reaper_plugin_info_t* rec)
+    {
+        if (!rec)
+        {
+            if (ImGui_GetVersion)
+                reafab::RegisterImGui(true);
+            reafab::Register(false);
+            return 0;
+        }
+
+        if (rec->caller_version != REAPER_PLUGIN_VERSION || !LoadApi(rec->GetFunc))
+            return 0;
+
+        if (ImGui_GetVersion)
+            reafab::RegisterImGui(true);
+        reafab::Register(true);
+        return 1;
+    }
 }

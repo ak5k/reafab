@@ -22,3 +22,15 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 - Configure REAPER to 'Only allow one FX chain window open at a time, Open track FX window on track change, Only if any FX window is open'. Otherwise screen will get cluttered.
 
 ![image](https://i.imgur.com/bAVdj05.gif)
+
+## Build and test
+
+Needs CMake 3.28 or later. The presets are `windows` (Visual Studio 2026), `macos` and `linux`:
+
+```sh
+cmake --preset linux
+cmake --build --preset linux
+ctest --preset linux -j
+```
+
+`cmake --install build/linux` copies the plug-in to REAPER's resource folder; on Windows and macOS add `--config Debug`.

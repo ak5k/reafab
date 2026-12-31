@@ -1,5 +1,4 @@
-**/build
-**/.vscode
+/build*/
 .DS_Store
-**/_CPack_Packages
-/package
+.vs/
+CMakeUserPresets.json
