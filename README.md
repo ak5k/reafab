@@ -11,6 +11,7 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 - Plug-in support can be extended practically endlessly with ReaScripting. See `scripts` folder for example.
 - Scripts can function purely as custom config files, programmatically control ReaFab itself, or both. Can be expanded to 'infinite page' controller by ReaScripting, e.g. switching between different ReaFab customized configurations.
 - ReaScript API functions `reaper.Fab_{Do, Dump, Get, Map, Clear}` for giving direct control input, dumping control map into file, getting absolute target plugin index and parameter and creating new and clearing control maps.
+- The first encoder turn or button press after you select another track opens the FX chain window at the controlled FX. If you hide that window with a ReaFab FX button, it stays hidden until you show it with one.
 - FX inside containers are not controlled.
 - If [ReaImGui](https://github.com/cfillion/reaimgui) is installed, registers ReaFab Monitor action, which opens up a small monitor window showing current control map for selected plugin on selected track.
 
