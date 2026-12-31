@@ -1,5 +1,8 @@
 #include "reafab.h"
 
+#include <algorithm>
+#include <string.h>
+
 namespace reafab
 {
 
@@ -22,100 +25,76 @@ bool isValid()
     return false;
 }
 
-void ExecuteCommand(int command)
+const ControlTarget* FindControlTarget(int command)
 {
-    // variables
-    int& fx = fxIndices[currentFXindex];
+    TrackFX_GetFXName(track, fxIndices[currentFXindex], bufOut, BUFSIZ);
+    std::string fxName(bufOut);
+    for (const std::pair<const std::string, std::map<int, ControlTarget>>& mapping : controlMap)
+    {
+        if (fxName.find(mapping.first) == std::string::npos)
+            continue;
+        std::map<int, ControlTarget>::const_iterator target = mapping.second.find(command);
+        return target == mapping.second.end() ? nullptr : &target->second;
+    }
+    return nullptr;
+}
+
+int FindParameter(const ControlTarget& target)
+{
+    int fx = fxIndices[currentFXindex];
+    std::string name = target.paramId;
+    size_t placeholder = name.find("00");
+    if (target.bands > 0 && placeholder != std::string::npos)
+    {
+        std::map<GUID*, int>::const_iterator band = previousBand.find(TrackFX_GetFXGUID(track, fx));
+        name.replace(placeholder, 2, std::to_string(band == previousBand.end() ? 1 : band->second));
+    }
+    if (name.rfind("-", 0) == 0) // reversed direction
+        name.erase(0, 1);
+
+    // FabFilter Pro-G has separate parameters for its upward style
     TrackFX_GetFXName(track, fx, bufOut, BUFSIZ);
-    std::string fx_name(bufOut);
-    ControlTarget currentControlTarget;
-    for (auto& [key, value] : controlMap)
-    {
-        if (fx_name.find(key) != std::string::npos)
-        {
-            currentControlTarget = value[command];
-            break;
-        }
-    }
-
-    double step = currentControlTarget.step;
-
-    // failsafe test
-    if (currentControlTarget.control == 0)
-        return;
-
-    // convinience variables
-    double newValue{0};
-    std::string paramName = currentControlTarget.paramId;
-    int control = currentControlTarget.control;
-    int bands = currentControlTarget.bands;
-    int param{-1};
-
-    // set and get optional previous band
-    GUID* fx_guid = TrackFX_GetFXGUID(track, fx);
-    int band = 1;
-    if (previousBand[fx_guid])
-        band = previousBand[fx_guid];
-
-    // change band
-    if (control == 2)
-    {
-        if (paramName.rfind("-", 0) == 0)
-        {
-            band--;
-            if (band < 1)
-                band = 1;
-        }
-        else
-        {
-            band++;
-            if (band > bands)
-                band = bands;
-        }
-        previousBand[fx_guid] = band;
-        return;
-    }
-
-    // set band to parameter string
-    if (bands > 0)
-        paramName.replace(paramName.find("00"), 2, std::to_string(band));
-
-    // store current band as previous band
-    previousBand[fx_guid] = band;
-
-    // flip sign
-    if (control != 2)
-    {
-        if (paramName.rfind("-", 0) == 0)
-        {
-            inputValue = -1 * inputValue;
-            paramName.erase(0, 1);
-        }
-    }
-
-    // FabFilter Pro-G fix
-    if (fx_name.find("Pro-G") != std::string::npos)
+    if (strstr(bufOut, "Pro-G") && (name == "Threshold" || name == "Ratio"))
     {
         TrackFX_GetFormattedParamValue(track, fx, 5, bufOut, BUFSIZ);
-        if (std::string(bufOut).compare("Upward") == 0
-            && (paramName.compare("Threshold") == 0 || paramName.compare("Ratio") == 0))
-        {
-            paramName = paramName + std::string(" (Upward)");
-        }
+        if (!strcmp(bufOut, "Upward"))
+            name += " (Upward)";
     }
 
-    // find parameter index for parameter string
     for (int i = 0; i < TrackFX_GetNumParams(track, fx); i++)
     {
         TrackFX_GetParamName(track, fx, i, bufOut, BUFSIZ);
-        if (paramName.compare(std::string(bufOut)) == 0)
-        {
-            param = i;
-            break;
-        }
+        if (name == bufOut)
+            return i;
+    }
+    return -1;
+}
+
+void ExecuteCommand(int command)
+{
+    const ControlTarget* target = FindControlTarget(command);
+    if (!target)
+        return;
+    int fx = fxIndices[currentFXindex];
+    ControlTarget currentControlTarget = *target;
+
+    double step = currentControlTarget.step;
+
+    double newValue{0};
+    int control = currentControlTarget.control;
+    bool isReversed = currentControlTarget.paramId.rfind("-", 0) == 0;
+
+    if (control == 2) // change band
+    {
+        std::map<GUID*, int>::iterator band = previousBand.emplace(TrackFX_GetFXGUID(track, fx), 1).first;
+        band->second = std::clamp(band->second + (isReversed ? -1 : 1), 1, std::max(1, currentControlTarget.bands));
+        return;
     }
 
-    // failsafe
+    if (isReversed)
+        inputValue = -1 * inputValue;
+
+    int param = FindParameter(currentControlTarget);
     if (param == -1)
         return;
 
@@ -204,10 +183,10 @@ void ExecuteCommand(int command)
 
 void Initialize()
 {
+    fxIndices.clear();
     track = GetSelectedTrack2(0, 0, true);
     if (!track)
         return;
-    fxIndices.clear();
 
     // find fx indices for supported plugins based on names
     for (int i = 0; i < TrackFX_GetCount(track); i++)
@@ -215,8 +194,13 @@ void Initialize()
         TrackFX_GetFXName(track, i, bufOut, BUFSIZ);
         std::string fx_name(bufOut);
         for (const auto& j : controlMap)
+        {
             if (fx_name.find(j.first) != std::string::npos)
+            {
                 fxIndices.push_back(i);
+                break;
+            }
+        }
     }
 
     return;
@@ -288,15 +272,15 @@ bool OnAction(KbdSectionInfo* sec, int command, int val, int valhw, int relmode,
     (void)sec;
     (void)valhw;
 
-    if (!actions[command])
+    std::map<int, int>::const_iterator action = actions.find(command);
+    if (action == actions.end())
         return false;
-    if (actions[command] < 9 && relmode == 0)
+    if (action->second < 9 && relmode == 0)
     {
-        ShowConsoleMsg("Not MIDI Relative");
-        ShowConsoleMsg("");
+        ShowConsoleMsg("Not MIDI Relative\n");
         return true;
     }
-    ProcessCommand(actions[command], val, relmode);
+    ProcessCommand(action->second, val, relmode);
     return true;
 }
 } // namespace reafab

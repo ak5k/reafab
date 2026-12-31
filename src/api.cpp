@@ -1,5 +1,8 @@
 #include "reafab.h"
 
+#include <filesystem>
+#include <stdio.h>
+
 namespace reafab
 {
 
@@ -11,61 +14,64 @@ static bool Do(int command, int val)
     return true;
 }
 
+// Lua needs a dot in numbers, whatever the decimal separator of the system is.
+static std::string GetLuaNumber(double value)
+{
+    char text[32] = "";
+    snprintf(text, sizeof(text), "%.15g", value);
+    for (int i = 0; text[i]; i++)
+        if (text[i] == ',')
+            text[i] = '.';
+    return text;
+}
+
+static std::string GetLuaText(const std::string& text)
+{
+    std::string quoted = "\"";
+    for (int i = 0; i < (int)text.size(); i++)
+    {
+        if (text[i] == '"' || text[i] == '\\')
+            quoted += '\\';
+        quoted += text[i];
+    }
+    return quoted + "\"";
+}
+
+static std::string GetLuaOption(double value, double defaultValue)
+{
+    return value == defaultValue ? "nil" : GetLuaNumber(value);
+}
+
 void Dump()
 {
     std::scoped_lock<std::mutex> lock{m};
-    std::time_t rawtime;
-    std::tm* timeinfo;
-    char buffer[80];
-    std::time(&rawtime);
-    timeinfo = std::localtime(&rawtime);
-    std::strftime(buffer, 80, "%Y%m%d-%H%M%S", timeinfo);
+    std::time_t now = std::time(nullptr);
+    char name[80] = "";
+    std::strftime(name, sizeof(name), "reafab_dump-%Y%m%d-%H%M%S.lua", std::localtime(&now));
 
-    ControlTarget temp;
-    std::string delimit(", ");
-    std::string path(GetResourcePath());
-    path += std::string("/Scripts/reafab_dump-");
-    path += std::string(buffer);
-    path += std::string(".lua");
-    std::ofstream file;
-    file.open(path.c_str());
-    for (auto&& i : controlMap)
+    // REAPER's paths are UTF-8.
+    std::ofstream file(std::filesystem::u8path(GetResourcePath()) / "Scripts" / name);
+    ControlTarget defaults;
+    for (const std::pair<const std::string, std::map<int, ControlTarget>>& mapping : controlMap)
     {
-        for (auto&& j : i.second)
+        for (const std::pair<const int, ControlTarget>& command : mapping.second)
         {
-            std::string line("reaper.Fab_Map(\"");
-            line += i.first + std::string("\"") + delimit;
-            line += std::to_string(j.first) + delimit;
-            line += std::string("\"") + j.second.paramId + std::string("\"") + delimit;
-            line += std::to_string(j.second.control) + delimit;
-            if (j.second.bands == 0)
-                line += std::string("nil") + delimit;
-            else
-                line += std::to_string(j.second.bands) + delimit;
-            if (j.second.step == temp.step)
-                line += std::string("nil") + delimit;
-            else
-                line += std::to_string(j.second.step) + delimit;
-            if (j.second.accel == temp.accel)
-                line += std::string("nil") + delimit;
-            else
-                line += std::to_string(j.second.accel) + delimit;
-            if (j.second.minval == temp.minval)
-                line += std::string("nil") + delimit;
-            else
-                line += std::to_string(j.second.minval) + delimit;
-            if (j.second.maxval == temp.maxval)
-                line += std::string("nil");
-            else
-                line += std::to_string(j.second.maxval);
-            line += std::string(")");
-            file << line.c_str();
-            file << "\n";
+            const ControlTarget& target = command.second;
+            std::string line = "reaper.Fab_Map(" + GetLuaText(mapping.first);
+            line += ", " + std::to_string(command.first);
+            line += ", " + GetLuaText(target.paramId);
+            line += ", " + std::to_string(target.control);
+            line += ", " + GetLuaOption(target.bands, defaults.bands);
+            line += ", " + GetLuaOption(target.step, defaults.step);
+            line += ", " + GetLuaOption(target.accel, defaults.accel);
+            line += ", " + GetLuaOption(target.minval, defaults.minval);
+            line += ", " + GetLuaOption(target.maxval, defaults.maxval);
+            file << line << ")\n";
         }
     }
-    file << "asdf";
     file.close();
-    return;
+    if (!file)
+        ShowConsoleMsg("ReaFab could not write the dump to REAPER's Scripts folder.\n");
 }
 
 const char* defstring_Dump =
@@ -87,44 +93,15 @@ static bool Get(int command, int* fxOut, int* paramOut)
     Initialize();
     if (!isValid() || command < 1 || command > 24)
         return false;
-    int& fx = fxIndices[currentFXindex];
-    int param{-1};
-    TrackFX_GetFXName(track, fx, bufOut, BUFSIZ);
-    std::string fx_name(bufOut);
-    ControlTarget currentControlTarget;
-    for (auto& [key, value] : controlMap)
-    {
-        if (fx_name.find(key) != std::string::npos)
-        {
-            currentControlTarget = value[command];
-            break;
-        }
-    }
-    std::string& paramName = currentControlTarget.paramId;
-    if (currentControlTarget.bands > 0)
-    {
-        GUID* fx_guid = TrackFX_GetFXGUID(track, fx);
-        int band = 1;
-        if (previousBand[fx_guid])
-            band = previousBand[fx_guid];
-        paramName.replace(paramName.find("00"), 2, std::to_string(band));
-    }
-    for (int i = 0; i < TrackFX_GetNumParams(track, fx); i++)
-    {
-        TrackFX_GetParamName(track, fx, i, bufOut, BUFSIZ);
-        if (paramName.compare(std::string(bufOut)) == 0)
-        {
-            param = i;
-            break;
-        }
-    }
-    if (param != -1 || currentControlTarget.control == 2)
-    {
-        *fxOut = fx;
-        *paramOut = param;
-        return true;
-    }
-    return false;
+    const ControlTarget* target = FindControlTarget(command);
+    if (!target)
+        return false;
+    int param = target->control == 2 ? -1 : FindParameter(*target);
+    if (param == -1 && target->control != 2)
+        return false;
+    *fxOut = fxIndices[currentFXindex];
+    *paramOut = param;
+    return true;
 }
 
 const char* defstring_Get =
@@ -137,7 +114,7 @@ const char* defstring_Get =
 static bool Clear(const char* idStringInOptional)
 {
     std::scoped_lock<std::mutex> lock{m};
-    std::string s{idStringInOptional};
+    std::string s = idStringInOptional ? idStringInOptional : "";
     if (s.empty())
     {
         controlMap.clear();

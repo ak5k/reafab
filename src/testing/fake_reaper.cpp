@@ -67,6 +67,8 @@ static bool FakeGetTrackName(MediaTrack* handle, char* nameOut, int size)
 
 static void FakeShowConsoleMsg(const char* message)
 {
+    if (message[0] == 0) // an empty text clears the console
+        fakeReaper.console.clear();
     fakeReaper.console += message;
 }
 

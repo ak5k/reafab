@@ -44,6 +44,13 @@ struct ControlTarget
 extern std::map<std::string, std::map<int, ControlTarget>> controlMap;
 
 void Initialize();
+
+// Only while isValid(). The mapping of the command for the current FX, or null. Valid until controlMap changes.
+const ControlTarget* FindControlTarget(int command);
+
+// Only while isValid(). Its index in the current FX, or -1.
+int FindParameter(const ControlTarget& target);
+
 void ProcessCommand(int command, int val, int relmode = 1);
 bool isValid();
 bool OnAction(KbdSectionInfo* sec, int command, int val, int valhw, int relmode, HWND hwnd);

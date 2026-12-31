@@ -1,6 +1,9 @@
 #include "testing/fake_reaper.h"
 
+#include <filesystem>
 #include <gtest/gtest.h>
+#include <locale.h>
+#include <stdio.h>
 #include <string.h>
 
 typedef bool (*DoFunction)(int command, int value);
@@ -233,6 +236,91 @@ TEST_F(ApiTest, BandCommandsSelectTheBandOfTheOtherCommands)
     EXPECT_EQ(parameter, 0);
 }
 
+TEST_F(ApiTest, GetReturnsNoParameterForABandCommand)
+{
+    AddFakeFx(track, "VST3: Pro-Q 3 (FabFilter)", {{"Band 1 Gain"}});
+    int fx = -1;
+    int parameter = 5;
+    EXPECT_TRUE(Get(18, &fx, &parameter));
+    EXPECT_EQ(fx, 0);
+    EXPECT_EQ(parameter, -1);
+}
+
+TEST_F(ApiTest, GetFindsTheParameterOfAReversedMapping)
+{
+    AddFakeFx(track, "VST3: Pro-G (FabFilter)", {{"Threshold"}, {"Style"}});
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(17, &fx, &parameter));
+    EXPECT_EQ(parameter, 1);
+}
+
+TEST_F(ApiTest, NothingHappensWithoutASelectedTrack)
+{
+    AddFakeFx(
+        track,
+        "VST: ReaComp (Cockos)",
+        {
+            {"Threshold", 0.5}
+    }
+    );
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    fakeReaper.selectedTrack = nullptr;
+    EXPECT_FALSE(Get(1, &fx, &parameter));
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_TRUE(Do(25, 127));
+    EXPECT_EQ(track->fxs[0]->parameters[0].value, 0.5);
+}
+
+TEST_F(ApiTest, AnFxThatMatchesTwoMappingsIsOneFx)
+{
+    AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}});
+    AddFakeFx(track, "VST: ReaGate (Cockos)", {{"Threshold"}});
+    ASSERT_TRUE(Map("Cockos", 1, "Threshold", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
+    ASSERT_TRUE(Do(26, 127));
+    EXPECT_EQ(track->shownFx, 1);
+}
+
+// Runs the lines of the dump as REAPER does with the Lua file, as far as Fab_Map() needs it.
+TEST_F(ApiTest, DumpWritesOneMappingPerLine)
+{
+    std::filesystem::path folder = std::filesystem::temp_directory_path() / "reafab_api_test_dump";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder / "Scripts");
+    fakeReaper.resourcePath = folder.string();
+    ASSERT_TRUE(Clear(""));
+    double step = 0.25;
+    AddFakeFx(track, "My FX", {{"Gain"}});
+    ASSERT_TRUE(map(1, "Gain", 1));
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_FALSE(Get(3, &fx, &parameter)); // must not add a mapping
+    EXPECT_TRUE(Do(3, 1));
+    ASSERT_TRUE(Map("My FX", 2, "Say \"Hi\" \\", 1, nullptr, &step, nullptr, nullptr, nullptr));
+
+    bool hasCommaLocale = setlocale(LC_NUMERIC, "fi-FI") || setlocale(LC_NUMERIC, "fi_FI.UTF-8");
+    ((void (*)())GetRegisteredApi("Dump"))();
+    if (hasCommaLocale)
+        setlocale(LC_NUMERIC, "C");
+
+    std::vector<std::string> lines;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder / "Scripts"))
+    {
+        FILE* file = fopen(entry.path().string().c_str(), "r");
+        ASSERT_NE(file, nullptr);
+        char line[256] = "";
+        while (fgets(line, sizeof(line), file))
+            lines.push_back(line);
+        fclose(file);
+    }
+    std::filesystem::remove_all(folder);
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_EQ(lines[0], "reaper.Fab_Map(\"My FX\", 1, \"Gain\", 1, nil, nil, nil, nil, nil)\n");
+    EXPECT_EQ(lines[1], "reaper.Fab_Map(\"My FX\", 2, \"Say \\\"Hi\\\" \\\\\", 1, nil, 0.25, nil, nil, nil)\n");
+}
+
 TEST_F(ApiTest, FxCommandsSelectTheFxOfTheOtherCommands)
 {
     AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}});
@@ -259,7 +347,7 @@ TEST_F(ApiTest, ClearRemovesOneOrAllMappings)
     EXPECT_TRUE(Clear("ReaComp"));
     EXPECT_TRUE(Get(1, &fx, &parameter));
     EXPECT_EQ(fx, 1);
-    EXPECT_TRUE(Clear(""));
+    EXPECT_TRUE(Clear(nullptr)); // a script leaves the optional text out
     EXPECT_FALSE(Get(1, &fx, &parameter));
 }
 
