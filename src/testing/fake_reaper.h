@@ -19,7 +19,7 @@ struct FakeParameter
     double middle = 0.5;
     double step = 0.; // 0 for a continuous parameter
     bool isToggle = false;
-    std::string shownValue;
+    std::string shownValue = "";
 };
 
 struct FakeFx

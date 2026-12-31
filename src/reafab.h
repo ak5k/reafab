@@ -19,12 +19,10 @@ namespace reafab
 #define NUMCONTROLTYPES 8
 
 extern int inputValue;
-extern ImGui_Context* ctx;
 extern MediaTrack* prevTrack;
 extern MediaTrack* track; // current track
 extern bool hidden;
 extern char bufOut[BUFSIZ];
-extern int imguiActionId;
 extern size_t currentFXindex;
 extern std::map<GUID*, int> previousBand;
 extern std::map<int, int> actions;
@@ -33,7 +31,7 @@ extern std::vector<int> fxIndices;
 
 struct ControlTarget
 {
-    std::string paramId{0};
+    std::string paramId;
     int control{0};
     int bands{0};
     // double step {1.};
@@ -51,7 +49,8 @@ bool isValid();
 bool OnAction(KbdSectionInfo* sec, int command, int val, int valhw, int relmode, HWND hwnd);
 
 void Register(bool load);
-void RegisterImGui(bool load);
+void RegisterImGui();
+void UnregisterImGui();
 void MapPlugins();
 } // namespace reafab
 

@@ -3,8 +3,9 @@
 namespace reafab
 {
 
-ImGui_Context* ctx;
-int imguiActionId{-1};
+static ImGui_Context* ctx = nullptr;
+static int imguiActionId = 0;
+static bool isMonitorRunning = false;
 
 static void ImGuiFrame()
 {
@@ -121,42 +122,42 @@ static void ImGuiLoop()
         plugin_register("-timer", reinterpret_cast<void*>(&ImGuiLoop));
         ImGui_DestroyContext(ctx);
         ctx = nullptr;
+        isMonitorRunning = false;
     }
 }
 
-static bool
-ImGuiCommandHook(KbdSectionInfo* sec, const int command, const int val, const int valhw, const int relmode, HWND hwnd)
+static bool ImGuiCommandHook(KbdSectionInfo*, int command, int, int, int, HWND)
 {
-    (void)sec;
-    (void)val;
-    (void)valhw;
-    (void)relmode;
-    (void)hwnd; // unused
-
-    if (command == imguiActionId)
-    {
-        if (!ctx)
-            plugin_register("timer", reinterpret_cast<void*>(&ImGuiLoop));
-        return true;
-    }
-
-    return false;
+    if (command != imguiActionId)
+        return false;
+    if (!isMonitorRunning)
+        plugin_register("timer", (void*)ImGuiLoop);
+    isMonitorRunning = true;
+    return true;
 }
 
-void RegisterImGui(bool load)
-{
-    custom_action_register_t imGuiAction{0, "AK5K_REAFAB_MONITOR", "ReaFab Monitor", NULL};
+static custom_action_register_t monitorAction = {0, "AK5K_REAFAB_MONITOR", "ReaFab Monitor", nullptr};
 
-    if (!load)
-    {
-        plugin_register("-hookcommand2", reinterpret_cast<void*>(&ImGuiCommandHook));
-        plugin_register("-custom_action", &imGuiAction);
-    }
-    else
-    {
-        imguiActionId = plugin_register("custom_action", &imGuiAction);
-        plugin_register("hookcommand2", reinterpret_cast<void*>(&ImGuiCommandHook));
-    }
+void RegisterImGui()
+{
+    if (!ImGui_GetVersion) // ReaImGui is not installed
+        return;
+    imguiActionId = plugin_register("custom_action", &monitorAction);
+    plugin_register("hookcommand2", (void*)ImGuiCommandHook);
+}
+
+void UnregisterImGui()
+{
+    if (imguiActionId == 0)
+        return;
+    // ReaImGui may be unloaded already, so this leaves the context to it.
+    if (isMonitorRunning)
+        plugin_register("-timer", (void*)ImGuiLoop);
+    plugin_register("-hookcommand2", (void*)ImGuiCommandHook);
+    plugin_register("-custom_action", &monitorAction);
+    ctx = nullptr;
+    isMonitorRunning = false;
+    imguiActionId = 0;
 }
 
 } // namespace reafab

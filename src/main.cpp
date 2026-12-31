@@ -78,8 +78,7 @@ extern "C"
     {
         if (!rec)
         {
-            if (ImGui_GetVersion)
-                reafab::RegisterImGui(true);
+            reafab::UnregisterImGui();
             reafab::Register(false);
             return 0;
         }
@@ -87,8 +86,7 @@ extern "C"
         if (rec->caller_version != REAPER_PLUGIN_VERSION || !LoadApi(rec->GetFunc))
             return 0;
 
-        if (ImGui_GetVersion)
-            reafab::RegisterImGui(true);
+        reafab::RegisterImGui();
         reafab::Register(true);
         return 1;
     }
