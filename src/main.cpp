@@ -49,6 +49,7 @@ static bool LoadApi(void* (*getFunction)(const char*))
         REQUIRED_API(TrackFX_GetFXGUID),
         REQUIRED_API(TrackFX_GetFXName),
         REQUIRED_API(TrackFX_GetFormattedParamValue),
+        REQUIRED_API(TrackFX_GetNamedConfigParm),
         REQUIRED_API(TrackFX_GetNumParams),
         REQUIRED_API(TrackFX_GetOpen),
         REQUIRED_API(TrackFX_GetParamEx),
@@ -79,15 +80,16 @@ extern "C"
         if (!rec)
         {
             reafab::UnregisterImGui();
-            reafab::Register(false);
+            reafab::Unregister();
             return 0;
         }
 
         if (rec->caller_version != REAPER_PLUGIN_VERSION || !LoadApi(rec->GetFunc))
             return 0;
 
-        reafab::RegisterImGui();
-        reafab::Register(true);
+        // Stays loaded but idle when it can't start: REAPER 7.86 can crash on quit after an entry point returned 0.
+        if (reafab::Register())
+            reafab::RegisterImGui();
         return 1;
     }
 }

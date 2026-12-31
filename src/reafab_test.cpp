@@ -70,3 +70,15 @@ TEST_F(ActionTest, ProGSetsTheUpwardParametersInUpwardStyle)
     EXPECT_EQ(gate->parameters[0].value, 0.);
     EXPECT_EQ(gate->parameters[1].value, 0.25);
 }
+
+// A key or a script sends 63, a MIDI button its value, and 0 when it is released.
+TEST_F(ActionTest, ReleasingAButtonIsNoSecondPress)
+{
+    fx->parameters.push_back({"2-Ratio"});
+    fx->parameters.push_back({"3-Ratio", 0.5, 0., 1., 0.5, 0.25});
+    RunFakeAction("AK5K_REAFAB18", 127, 0);
+    RunFakeAction("AK5K_REAFAB18", 0, 0);
+    RunFakeAction("AK5K_REAFAB18", 63, 0);
+    RunFakeAction("AK5K_REAFAB2", 1, 1);
+    EXPECT_EQ(fx->parameters[2].value, 0.75);
+}

@@ -1,5 +1,7 @@
 #include "reafab.h"
 
+#include <reaper_imgui_functions.h>
+
 namespace reafab
 {
 
@@ -7,123 +9,93 @@ static ImGui_Context* ctx = nullptr;
 static int imguiActionId = 0;
 static bool isMonitorRunning = false;
 
+static std::string GetTargetText(const Selection& selection, int command)
+{
+    const ControlTarget* target = FindControlTarget(selection.fxName, command);
+    if (!target)
+        return "";
+    std::string text = GetParameterName(selection, *target);
+    if (target->paramId.rfind("-", 0) == 0)
+        text = "-" + text;
+    switch (target->control)
+    {
+    case CONTROL_INVERT:
+        return "(invert)" + text;
+    case CONTROL_CYCLE:
+        return "(cycle)" + text;
+    case CONTROL_TOGGLE:
+    case CONTROL_TOGGLE_RANGE:
+        return "(toggle)" + text;
+    }
+    return text;
+}
+
 static void ImGuiFrame()
 {
-    std::scoped_lock<std::mutex> lock{m};
-    Initialize();
-    if (!isValid())
+    Selection selection;
+    if (!GetSelection(&selection))
         return;
-    int& fx = fxIndices[currentFXindex];
-    TrackFX_GetFXName(track, fx, bufOut, BUFSIZ);
-    std::string fx_name(bufOut);
 
-    std::string text = "track ";
-    text += std::to_string((int)GetMediaTrackInfo_Value(track, "IP_TRACKNUMBER"));
-    text += std::string(": ");
-    GetTrackName(track, bufOut, BUFSIZ);
-    text += std::string(bufOut);
-    ImGui_Text(ctx, text.c_str());
+    char trackName[512] = "";
+    GetTrackName(selection.track, trackName, sizeof(trackName));
+    int trackNumber = GetMediaTrackInfo_Value(selection.track, "IP_TRACKNUMBER");
+    ImGui_Text(ctx, ("track " + std::to_string(trackNumber) + ": " + trackName).c_str());
+    ImGui_Text(ctx, ("fx: " + selection.fxName).c_str());
 
-    text = std::string("fx: ");
-    text += fx_name;
-    ImGui_Text(ctx, text.c_str());
-
-    std::map<int, ControlTarget> currentControlMap;
-    for (auto& [key, value] : controlMap)
+    if (!ImGui_BeginTable(ctx, "table1", 9))
+        return;
+    static const char* const rowNames[] = {"enc1-8: ", "encp1-8: ", "b1-8: "};
+    for (int row = 0; row < 3; row++)
     {
-        if (fx_name.find(key) != std::string::npos)
-        {
-            currentControlMap = value;
-            break;
-        }
-    }
-    for (auto& [key, value] : currentControlMap)
-    {
-        (void)key;
-        if (value.bands > 0)
-        {
-            GUID* fx_guid = TrackFX_GetFXGUID(track, fx);
-            int band = 1;
-            if (previousBand[fx_guid])
-                band = previousBand[fx_guid];
-            if (value.paramId.find("00") != std::string::npos)
-                value.paramId.replace(value.paramId.find("00"), 2, std::to_string(band));
-        }
-    }
-    if (ImGui_BeginTable(ctx, "table1", 9))
-    {
-        for (int row = 0; row < 4; row++)
-        {
-            ImGui_TableNextRow(ctx);
-            for (int column = 0; column < 9; column++)
-            {
-                ImGui_TableSetColumnIndex(ctx, column);
-                std::string textTable = currentControlMap[row * 8 + column].paramId;
-                if (currentControlMap[row * 8 + column].paramId.empty())
-                    textTable = std::string("");
-                if (currentControlMap[row * 8 + column].control == 4)
-                    textTable = std::string("(invert)") + textTable;
-                if (currentControlMap[row * 8 + column].control == 3)
-                    textTable = std::string("(cycle)") + textTable;
-                if (currentControlMap[row * 8 + column].control == 5
-                    || currentControlMap[row * 8 + column].control == 7)
-                {
-                    textTable = std::string("(toggle)") + textTable;
-                }
-                if (column == 0)
-                {
-                    if (row == 0)
-                        textTable = std::string("enc1-8: ");
-                    if (row == 1)
-                        textTable = std::string("encp1-8: ");
-                    if (row == 2)
-                        textTable = std::string("b1-8: ");
-                }
-                ImGui_Text(ctx, textTable.c_str());
-            }
-        }
+        ImGui_TableNextRow(ctx);
         ImGui_TableSetColumnIndex(ctx, 0);
-        text = "b9-16: ";
-        ImGui_Text(ctx, text.c_str());
+        ImGui_Text(ctx, rowNames[row]);
         for (int column = 1; column < 9; column++)
         {
             ImGui_TableSetColumnIndex(ctx, column);
-            text = std::string("fx") + std::to_string(column);
-            if ((int)fxIndices.size() > column - 1)
-            {
-                TrackFX_GetFXName(track, fxIndices[column - 1], bufOut, BUFSIZ);
-                text = text + std::string(": ");
-                text = text + std::string(bufOut);
-            }
-            ImGui_Text(ctx, text.c_str());
+            ImGui_Text(ctx, GetTargetText(selection, row * 8 + column).c_str());
         }
-        ImGui_EndTable(ctx);
     }
-    return;
+    ImGui_TableNextRow(ctx);
+    ImGui_TableSetColumnIndex(ctx, 0);
+    ImGui_Text(ctx, "b9-16: ");
+    std::vector<int> fxs = GetSupportedFxs(selection.track);
+    for (int column = 1; column < 9; column++)
+    {
+        ImGui_TableSetColumnIndex(ctx, column);
+        std::string text = "fx" + std::to_string(column);
+        if (column <= (int)fxs.size())
+            text += ": " + GetFxName(selection.track, fxs[column - 1]);
+        ImGui_Text(ctx, text.c_str());
+    }
+    ImGui_EndTable(ctx);
 }
 
 static void ImGuiLoop()
 {
+    // ReaImGui drops a context that was not used for a while.
+    if (ctx && !ImGui_ValidatePtr(ctx, "ImGui_Context*"))
+        ctx = nullptr;
     if (!ctx)
         ctx = ImGui_CreateContext("ReaFab");
 
-    int cond{ImGui_Cond_FirstUseEver};
+    int cond = ImGui_Cond_FirstUseEver;
     ImGui_SetNextWindowSize(ctx, 1024, 144, &cond);
 
-    bool open{true};
+    bool open = true;
     if (ImGui_Begin(ctx, "ReaFab Monitor", &open))
     {
         ImGuiFrame();
         ImGui_End(ctx);
     }
+    if (open)
+        return;
 
-    if (!open || !ImGui_ValidatePtr(ctx, "ImGui_Context*"))
-    {
-        plugin_register("-timer", reinterpret_cast<void*>(&ImGuiLoop));
+    plugin_register("-timer", (void*)ImGuiLoop);
+    if (ImGui_DestroyContext) // not since ReaImGui 0.9, which does it by itself
         ImGui_DestroyContext(ctx);
-        ctx = nullptr;
-        isMonitorRunning = false;
-    }
+    ctx = nullptr;
+    isMonitorRunning = false;
 }
 
 static bool ImGuiCommandHook(KbdSectionInfo*, int command, int, int, int, HWND)

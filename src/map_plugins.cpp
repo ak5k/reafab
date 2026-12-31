@@ -5,6 +5,7 @@ namespace reafab
 
 void MapPlugins()
 {
+    controlMap.clear();
     std::map<int, ControlTarget> tempMap;
     std::string id{"Pro-Q 3"};
     int bands = 24;
@@ -101,7 +102,7 @@ void MapPlugins()
     tempMap[6] = ControlTarget{"Band 00 Range", 1, bands};
     tempMap[7] = ControlTarget{"Band 00 High Crossover", 1, bands};
     tempMap[8] = ControlTarget{"Band 00 Level", 1, bands};
-    tempMap[9] = ControlTarget{"Band 00 State", 7, bands, 1.0, 3.0, 0.5, 1.0};
+    tempMap[9] = ControlTarget{"Band 00 State", 7, bands, 1.0, 3.0, 0.5, 1.0, true, true};
     tempMap[17] = ControlTarget{"-band", 2, bands};
     tempMap[18] = ControlTarget{"band", 2, bands};
     tempMap[19] = ControlTarget{"Band 00 Dynamics Mode", 1, bands};
@@ -118,7 +119,7 @@ void MapPlugins()
     tempMap[3] = ControlTarget{"Filter00 Q", 8, bands, step};
     tempMap[4] = ControlTarget{"Filter00 Type", 1, bands};
     tempMap[5] = ControlTarget{"Filter00 Slope", 1, bands};
-    tempMap[9] = ControlTarget{"Filter00 Mode", 7, bands, 1.0, 1.0, 1.0, 2.0};
+    tempMap[9] = ControlTarget{"Filter00 Mode", 7, bands, 1.0, 1.0, 1.0, 2.0, true, true};
     tempMap[10] = ControlTarget{"Filter00 Gain", 4, bands};
     tempMap[17] = ControlTarget{"-band", 2, bands};
     tempMap[18] = ControlTarget{"band", 2, bands};

@@ -26,6 +26,7 @@ struct FakeFx
 {
     GUID guid = {};
     std::string name;
+    std::string userName = ""; // when the user renamed it
     std::vector<FakeParameter> parameters;
 };
 
@@ -48,7 +49,11 @@ struct FakeRegistration
 // Models what the comments of the REAPER SDK say. These are assumptions:
 // - plugin_register() copies the texts of an action, and finds an action to unregister by its idStr.
 // - TrackFX_GetParameterStepSizes() returns false and sets nothing for a continuous parameter.
-// - TrackFX_SetParam() keeps the value in the range of the parameter.
+// REAPER 7.86 was measured to do this:
+// - TrackFX_SetParam() keeps a value outside of the range of the parameter, so the fake refuses it.
+// - TrackFX_GetFXName() returns the user's name for a renamed FX, and the value "original_name" its own one.
+// - A mapped MIDI CC runs an action with its value, also with 0 when a button is released. A key and a script run it
+//   with 63.
 // A call that breaks a rule of the SDK, or that the fake doesn't model, fails the test.
 struct FakeReaper
 {
@@ -65,10 +70,15 @@ struct FakeReaper
     // ReaImGui. The plugin keeps the addresses of its functions, so a test without ReaImGui needs its own process, as
     // CTest gives it.
     bool hasImGui = false;
+    bool hasImGuiDestroyContext = true; // only before ReaImGui 0.9
+    bool isImGuiContextValid = true;    // false after ReaImGui dropped an unused context
     int imGuiContextCount = 0;
     bool isMonitorOpen = true; // false after the user closes the window
     int openWindowCount = 0;   // windows and tables that still need their End call
     std::vector<std::string> monitorTexts;
+
+    // Called while an FX window opens or a parameter changes, as REAPER lets timers and other extensions run then
+    void (*onFxChange)() = nullptr;
 };
 
 extern FakeReaper fakeReaper;

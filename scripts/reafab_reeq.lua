@@ -110,7 +110,7 @@ fxId = "ReaLimit"
 reaper.Fab_Clear(fxId)
 reaper.Fab_Map(fxId, 1, "Threshold", 1)
 reaper.Fab_Map(fxId, 2, "Ceiling", 1)
-reaper.Fab_Map(fxId, 3, "Lookahead", 1)
+reaper.Fab_Map(fxId, 3, "Release", 1)
 
 --[[ 
 in fact, the most tedious part is just figuring out parameter names and types,

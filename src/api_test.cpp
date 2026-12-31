@@ -3,6 +3,8 @@
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <locale.h>
+#include <math.h>
+#include <memory>
 #include <stdio.h>
 #include <string.h>
 
@@ -298,7 +300,8 @@ TEST_F(ApiTest, DumpWritesOneMappingPerLine)
     int parameter = -1;
     EXPECT_FALSE(Get(3, &fx, &parameter)); // must not add a mapping
     EXPECT_TRUE(Do(3, 1));
-    ASSERT_TRUE(Map("My FX", 2, "Say \"Hi\" \\", 1, nullptr, &step, nullptr, nullptr, nullptr));
+    double zero = 0.;
+    ASSERT_TRUE(Map("My FX", 2, "Say \"Hi\" \\", 1, nullptr, &step, nullptr, &zero, nullptr));
 
     bool hasCommaLocale = setlocale(LC_NUMERIC, "fi-FI") || setlocale(LC_NUMERIC, "fi_FI.UTF-8");
     ((void (*)())GetRegisteredApi("Dump"))();
@@ -318,7 +321,7 @@ TEST_F(ApiTest, DumpWritesOneMappingPerLine)
     std::filesystem::remove_all(folder);
     ASSERT_EQ(lines.size(), 2u);
     EXPECT_EQ(lines[0], "reaper.Fab_Map(\"My FX\", 1, \"Gain\", 1, nil, nil, nil, nil, nil)\n");
-    EXPECT_EQ(lines[1], "reaper.Fab_Map(\"My FX\", 2, \"Say \\\"Hi\\\" \\\\\", 1, nil, 0.25, nil, nil, nil)\n");
+    EXPECT_EQ(lines[1], "reaper.Fab_Map(\"My FX\", 2, \"Say \\\"Hi\\\" \\\\\", 1, nil, 0.25, nil, 0, nil)\n");
 }
 
 TEST_F(ApiTest, FxCommandsSelectTheFxOfTheOtherCommands)
@@ -365,4 +368,218 @@ TEST_F(ApiTest, BadArgumentsAreRejected)
     EXPECT_FALSE(map(1, "Gain", 9));
     EXPECT_FALSE(Map(nullptr, 1, "Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
     EXPECT_FALSE(Map("My FX", 1, "Gain", 1, &bands, nullptr, nullptr, nullptr, nullptr)); // no 00
+}
+
+TEST_F(ApiTest, BandSelectorNeedsNoPlaceholder)
+{
+    AddFakeFx(track, "My FX", {{"1 Gain"}, {"2 Gain"}});
+    int bands = 2;
+    ASSERT_TRUE(Map("My FX", 2, "00 Gain", 1, &bands, nullptr, nullptr, nullptr, nullptr));
+    ASSERT_TRUE(Map("My FX", 18, "band", 2, &bands, nullptr, nullptr, nullptr, nullptr));
+    EXPECT_TRUE(Do(18, 127));
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(2, &fx, &parameter));
+    EXPECT_EQ(parameter, 1);
+}
+
+TEST_F(ApiTest, TheMostSpecificMappingWithTheCommandWins)
+{
+    FakeFx* fx = AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}, {"Ratio"}, {"Wet"}});
+    double step = 0.25;
+    ASSERT_TRUE(Map("ReaComp (Cockos)", 1, "Ratio", 1, nullptr, &step, nullptr, nullptr, nullptr));
+    ASSERT_TRUE(Map("Rea", 23, "Wet", 1, nullptr, &step, nullptr, nullptr, nullptr));
+    ASSERT_TRUE(Map("Rea", 2, "Wet", 1, nullptr, &step, nullptr, nullptr, nullptr));
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_EQ(fx->parameters[1].value, 0.25);
+    EXPECT_TRUE(Do(23, 127)); // only the broad mapping has it
+    EXPECT_EQ(fx->parameters[2].value, 0.25);
+    int index = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(2, &index, &parameter)); // the built-in one is more specific
+    EXPECT_EQ(parameter, 1);
+}
+
+TEST_F(ApiTest, RenamedFxIsStillFound)
+{
+    AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}})->userName = "Vox";
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+}
+
+TEST_F(ApiTest, FxButtonWithoutAnFxChangesNothing)
+{
+    AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}});
+    EXPECT_TRUE(Do(29, 127));
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    EXPECT_EQ(fx, 0);
+}
+
+TEST_F(ApiTest, TrackWithFewerFxUsesItsFirst)
+{
+    AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}});
+    AddFakeFx(track, "VST: ReaGate (Cockos)", {{"Threshold"}});
+    EXPECT_TRUE(Do(26, 127));
+    AddFakeFx(AddFakeTrack("Bass"), "VST: ReaComp (Cockos)", {{"Threshold"}});
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    EXPECT_EQ(fx, 0);
+    fakeReaper.selectedTrack = track;
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    EXPECT_EQ(fx, 1);
+}
+
+TEST_F(ApiTest, BandFollowsTheFxAndNotItsMemory)
+{
+    AddFakeFx(track, "VST: ReaXcomp (Cockos)", {{"1-Ratio"}, {"2-Ratio"}});
+    EXPECT_TRUE(Do(18, 127));
+    std::unique_ptr<FakeFx> moved(new FakeFx(*track->fxs[0])); // REAPER may give the same FX another address
+    track->fxs[0]->guid.Data1 = 1234;                          // and its old address to another FX
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(2, &fx, &parameter));
+    EXPECT_EQ(parameter, 0);
+    track->fxs[0].swap(moved);
+    EXPECT_TRUE(Get(2, &fx, &parameter));
+    EXPECT_EQ(parameter, 1);
+}
+
+TEST_F(ApiTest, ReversedCycleStartsAgainBeforeTheFirstValue)
+{
+    FakeFx* fx = AddFakeFx(
+        track,
+        "My FX",
+        {
+            {"Type", 0.5, 0., 1., 0.5, 0.5}
+    }
+    );
+    ASSERT_TRUE(map(17, "-Type", 3));
+    EXPECT_TRUE(Do(17, 127));
+    EXPECT_EQ(fx->parameters[0].value, 0.);
+    EXPECT_TRUE(Do(17, 127));
+    EXPECT_EQ(fx->parameters[0].value, 1.);
+}
+
+// Many plugins keep their parameters as 32-bit numbers, which are not exactly what was set.
+TEST_F(ApiTest, CycleReachesTheLastValueOfA32BitParameter)
+{
+    FakeFx* fx = AddFakeFx(
+        track,
+        "My FX",
+        {
+            {"Type", (float)(2. / 3.), 0., 1., 0.5, 1. / 3.}
+    }
+    );
+    ASSERT_TRUE(map(17, "Type", 3));
+    EXPECT_TRUE(Do(17, 127));
+    EXPECT_EQ(fx->parameters[0].value, 1.);
+    EXPECT_TRUE(Do(17, 127));
+    EXPECT_EQ(fx->parameters[0].value, 0.);
+}
+
+TEST_F(ApiTest, ForcedToggleRecognizesA32BitValue)
+{
+    FakeFx* fx = AddFakeFx(
+        track,
+        "My FX",
+        {
+            {"Mix", (float)0.3}
+    }
+    );
+    double minimum = 0.3;
+    double maximum = 0.7;
+    ASSERT_TRUE(Map("My FX", 9, "Mix", 7, nullptr, nullptr, nullptr, &minimum, &maximum));
+    EXPECT_TRUE(Do(9, 127));
+    EXPECT_EQ(fx->parameters[0].value, 0.7);
+}
+
+TEST_F(ApiTest, LimitsOverrideTheDetectedRangeAndCanBeLeftOut)
+{
+    FakeFx* fx = AddFakeFx(
+        track,
+        "My FX",
+        {
+            {"Gain", 0.5}
+    }
+    );
+    double step = 0.25;
+    double minimum = 0.4;
+    double maximum = 0.6;
+    ASSERT_TRUE(Map("My FX", 1, "Gain", 1, nullptr, &step, nullptr, &minimum, &maximum));
+    ASSERT_TRUE(Map("My FX", 2, "Gain", 6, nullptr, &step, nullptr, nullptr, nullptr));
+    ASSERT_TRUE(Map("My FX", 3, "Gain", 6, nullptr, &step, nullptr, &minimum, nullptr));
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_EQ(fx->parameters[0].value, 0.6);
+    EXPECT_TRUE(Do(1, 127));
+    EXPECT_EQ(fx->parameters[0].value, 0.4);
+    EXPECT_TRUE(Do(2, 1));
+    EXPECT_EQ(fx->parameters[0].value, 0.65);
+    EXPECT_TRUE(Do(3, 1));
+    EXPECT_EQ(fx->parameters[0].value, 0.9);
+}
+
+TEST_F(ApiTest, ForcedContinuousControlMovesAToggleParameter)
+{
+    FakeFx* fx = AddFakeFx(
+        track,
+        "My FX",
+        {
+            {"Blend", 0.5, 0., 1., 0.5, 1., true}
+    }
+    );
+    double step = 0.125;
+    ASSERT_TRUE(Map("My FX", 1, "Blend", 8, nullptr, &step, nullptr, nullptr, nullptr));
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_EQ(fx->parameters[0].value, 0.625);
+}
+
+TEST_F(ApiTest, MapRefusesNumbersThatAreNotFiniteAndReversedLimits)
+{
+    double number = 0.5;
+    double smaller = 0.25;
+    for (double bad : {(double)NAN, (double)INFINITY})
+    {
+        EXPECT_FALSE(Map("My FX", 1, "Gain", 1, nullptr, &bad, nullptr, nullptr, nullptr));
+        EXPECT_FALSE(Map("My FX", 1, "Gain", 1, nullptr, nullptr, &bad, nullptr, nullptr));
+        EXPECT_FALSE(Map("My FX", 1, "Gain", 1, nullptr, nullptr, nullptr, &bad, &number));
+        EXPECT_FALSE(Map("My FX", 1, "Gain", 1, nullptr, nullptr, nullptr, &number, &bad));
+    }
+    EXPECT_FALSE(Map("My FX", 1, "Gain", 6, nullptr, nullptr, nullptr, &number, &smaller));
+}
+
+static DoFunction nestedDo = nullptr;
+static GetFunction nestedGet = nullptr;
+
+static void CallThePluginAgain()
+{
+    int fx = -1;
+    int parameter = -1;
+    fakeReaper.selectedTrack = nullptr;
+    nestedGet(1, &fx, &parameter);
+    nestedDo(1, 1);
+}
+
+TEST_F(ApiTest, NestedCallsFromReaperAreSafe)
+{
+    FakeFx* fx = AddFakeFx(
+        track,
+        "My FX",
+        {
+            {"Gain", 0.5}
+    }
+    );
+    double step = 0.25;
+    ASSERT_TRUE(Map("My FX", 1, "Gain", 1, nullptr, &step, nullptr, nullptr, nullptr));
+    nestedDo = Do;
+    nestedGet = Get;
+    fakeReaper.onFxChange = CallThePluginAgain;
+    EXPECT_TRUE(Do(1, 1)); // opens the FX window, too
+    EXPECT_EQ(fx->parameters[0].value, 0.75);
+    fakeReaper.selectedTrack = track;
+    EXPECT_TRUE(Do(25, 127));
+    fakeReaper.onFxChange = nullptr;
 }

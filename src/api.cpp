@@ -1,14 +1,19 @@
 #include "reafab.h"
 
+#include <ctime>
 #include <filesystem>
+#include <fstream>
+#include <math.h>
 #include <stdio.h>
+
+#include <reascript_vararg.hpp>
 
 namespace reafab
 {
 
 static bool Do(int command, int val)
 {
-    if (command < 1 || command > 32 || val < 1 || val > 127)
+    if (command < 1 || command > COMMAND_COUNT || val < 1 || val > 127)
         return false;
     ProcessCommand(command, val);
     return true;
@@ -37,14 +42,13 @@ static std::string GetLuaText(const std::string& text)
     return quoted + "\"";
 }
 
-static std::string GetLuaOption(double value, double defaultValue)
+static std::string GetLuaOption(double value, bool isGiven)
 {
-    return value == defaultValue ? "nil" : GetLuaNumber(value);
+    return isGiven ? GetLuaNumber(value) : "nil";
 }
 
-void Dump()
+static void Dump()
 {
-    std::scoped_lock<std::mutex> lock{m};
     std::time_t now = std::time(nullptr);
     char name[80] = "";
     std::strftime(name, sizeof(name), "reafab_dump-%Y%m%d-%H%M%S.lua", std::localtime(&now));
@@ -52,7 +56,7 @@ void Dump()
     // REAPER's paths are UTF-8.
     std::ofstream file(std::filesystem::u8path(GetResourcePath()) / "Scripts" / name);
     ControlTarget defaults;
-    for (const std::pair<const std::string, std::map<int, ControlTarget>>& mapping : controlMap)
+    for (const std::pair<const std::string, Mapping>& mapping : controlMap)
     {
         for (const std::pair<const int, ControlTarget>& command : mapping.second)
         {
@@ -61,11 +65,11 @@ void Dump()
             line += ", " + std::to_string(command.first);
             line += ", " + GetLuaText(target.paramId);
             line += ", " + std::to_string(target.control);
-            line += ", " + GetLuaOption(target.bands, defaults.bands);
-            line += ", " + GetLuaOption(target.step, defaults.step);
-            line += ", " + GetLuaOption(target.accel, defaults.accel);
-            line += ", " + GetLuaOption(target.minval, defaults.minval);
-            line += ", " + GetLuaOption(target.maxval, defaults.maxval);
+            line += ", " + GetLuaOption(target.bands, target.bands != defaults.bands);
+            line += ", " + GetLuaOption(target.step, target.step != defaults.step);
+            line += ", " + GetLuaOption(target.accel, target.accel != defaults.accel);
+            line += ", " + GetLuaOption(target.minval, target.hasMinimum);
+            line += ", " + GetLuaOption(target.maxval, target.hasMaximum);
             file << line << ")\n";
         }
     }
@@ -74,12 +78,12 @@ void Dump()
         ShowConsoleMsg("ReaFab could not write the dump to REAPER's Scripts folder.\n");
 }
 
-const char* defstring_Dump =
+static const char* defstring_Dump =
     "void\0\0\0"
     "Dumps current control mapping into .lua file under "
     "ResourcePath/Scripts/reafab_dump-timestamp.lua";
 
-const char* defstring_Do =
+static const char* defstring_Do =
     "bool\0int,int\0command,val\0"
     "Runs ReaFab actions/commands. First "
     "parameter (command) is ReaFab command number, e.g. 3 for 3rd encoder "
@@ -89,22 +93,25 @@ const char* defstring_Do =
 
 static bool Get(int command, int* fxOut, int* paramOut)
 {
-    std::scoped_lock<std::mutex> lock{m};
-    Initialize();
-    if (!isValid() || command < 1 || command > 24)
+    Selection selection;
+    if (command < 1 || command > MAPPABLE_COUNT || !GetSelection(&selection))
         return false;
-    const ControlTarget* target = FindControlTarget(command);
+    const ControlTarget* target = FindControlTarget(selection.fxName, command);
     if (!target)
         return false;
-    int param = target->control == 2 ? -1 : FindParameter(*target);
-    if (param == -1 && target->control != 2)
-        return false;
-    *fxOut = fxIndices[currentFXindex];
-    *paramOut = param;
+    int index = -1;
+    if (target->control != CONTROL_BAND)
+    {
+        index = FindParameter(selection, command, GetParameterName(selection, *target));
+        if (index == -1)
+            return false;
+    }
+    *fxOut = selection.fx;
+    *paramOut = index;
     return true;
 }
 
-const char* defstring_Get =
+static const char* defstring_Get =
     "bool\0int,int*,int*\0command,fxOut,paramOut\0"
     "Returns target FX and parameter index for given ReaFab command in context "
     "of selected track and ReaFab FX index. Valid command range 1 ... 24. "
@@ -113,73 +120,71 @@ const char* defstring_Get =
 
 static bool Clear(const char* idStringInOptional)
 {
-    std::scoped_lock<std::mutex> lock{m};
-    std::string s = idStringInOptional ? idStringInOptional : "";
-    if (s.empty())
-    {
-        controlMap.clear();
-        return true;
-    }
-
-    for (auto& i : controlMap)
-    {
-        if (s.compare(i.first) == 0)
-        {
-            controlMap.erase(i.first);
-            return true;
-        }
-    }
-    return false;
+    if (idStringInOptional && idStringInOptional[0])
+        return controlMap.erase(idStringInOptional) > 0;
+    controlMap.clear();
+    return true;
 }
 
-const char* defstring_Clear =
+static const char* defstring_Clear =
     "bool\0const char*\0idStringInOptional\0"
     "Clears ReaFab control map, optionally based on matching idString. Returns "
     "true on success.";
 
-bool Map(
-    const char* fxId,
+static bool IsMissingOrFinite(const double* number)
+{
+    return !number || isfinite(*number);
+}
+
+static bool
+Map(const char* fxId,
     int command,
     const char* paramId,
     int control,
     const int* bandsInOptional,
-    // const double* rateInOptional,
     const double* stepInOptional,
     const double* accelInOptional,
     const double* minvalInOptional,
-    const double* maxvalInOptional
-)
+    const double* maxvalInOptional)
 {
-    if (command < 1 || command > 24 || !fxId || !paramId || control < 1 || control > NUMCONTROLTYPES)
+    if (command < 1
+        || command > MAPPABLE_COUNT
+        || !fxId
+        || !paramId
+        || control < CONTROL_DIRECT
+        || control > CONTROL_CONTINUOUS)
         return false;
-    std::scoped_lock<std::mutex> lk{m};
-    std::string fxIdString{fxId};
-    ControlTarget currentControlTarget;
-    currentControlTarget.paramId = std::string(paramId);
-    currentControlTarget.control = control;
-    if (bandsInOptional)
-    {
-        if (!(currentControlTarget.paramId.find("00") != std::string::npos))
-            return false;
-        currentControlTarget.bands = *bandsInOptional;
-    }
-    // if (rateInOptional) {
-    //     currentControlTarget.step = *rateInOptional;
-    // }
-    if (accelInOptional)
-        currentControlTarget.accel = *accelInOptional;
-    if (minvalInOptional)
-        currentControlTarget.minval = *minvalInOptional;
-    if (maxvalInOptional)
-        currentControlTarget.maxval = *maxvalInOptional;
-    if (stepInOptional)
-        currentControlTarget.step = *stepInOptional;
+    if (!IsMissingOrFinite(stepInOptional)
+        || !IsMissingOrFinite(accelInOptional)
+        || !IsMissingOrFinite(minvalInOptional)
+        || !IsMissingOrFinite(maxvalInOptional))
+        return false;
+    if (minvalInOptional && maxvalInOptional && *minvalInOptional > *maxvalInOptional)
+        return false;
 
-    controlMap[fxIdString][command] = currentControlTarget;
+    ControlTarget target;
+    target.paramId = paramId;
+    target.control = control;
+    // The name of a band selector is only a label.
+    if (bandsInOptional && control != CONTROL_BAND && target.paramId.find("00") == std::string::npos)
+        return false;
+    if (bandsInOptional)
+        target.bands = *bandsInOptional;
+    if (stepInOptional)
+        target.step = *stepInOptional;
+    if (accelInOptional)
+        target.accel = *accelInOptional;
+    target.hasMinimum = minvalInOptional != nullptr;
+    if (minvalInOptional)
+        target.minval = *minvalInOptional;
+    target.hasMaximum = maxvalInOptional != nullptr;
+    if (maxvalInOptional)
+        target.maxval = *maxvalInOptional;
+    controlMap[fxId][command] = target;
     return true;
 }
 
-const char* defstring_Map =
+static const char* defstring_Map =
     "bool\0"
     "const char*,int,const "
     "char*,int,int*,double*,double*,double*,double*\0"
@@ -193,7 +198,8 @@ const char* defstring_Map =
     "control 1 = direct, 2 = band selector, 3 = cycle, 4 = invert, 5 = force "
     "toggle, 6 = force range, 7 = 5 and 6, 8 = force continuous.\n"
     "bands define, if target fx has multiple identical target bands. In this "
-    "case, paramId must include 00 placeholder, e.g. \"Band 00 Gain\".\n"
+    "case, paramId must include 00 placeholder, e.g. \"Band 00 Gain\". The paramId "
+    "of a band selector is only a label.\n"
     "step overrides built-in default step of ~0.001 for continuous "
     "parameters.\n"
     "accel overrides built-in default control acceleration step of 1.0.\n"
@@ -201,114 +207,118 @@ const char* defstring_Map =
     "Prefixing paramId with \"-\" reverses direction; useful for creating "
     "separate next/previous mappings for bands or list type value navigation.";
 
-void Register(bool load)
+struct ApiFunction
 {
-    auto count = 8;
-    std::string regAction{"custom_action"};
-    std::string regHook{"hookcommand2"};
+    // Each name starts with "-", which unregisters; one character further it registers.
+    const char* functionName;
+    const char* definitionName;
+    const char* varargName;
+    void* function;
+    void* definition;
+    void* vararg;
+};
 
-    if (!load)
+#define API_FUNCTION(name)    \
+    {"-API_Fab_" #name,       \
+     "-APIdef_Fab_" #name,    \
+     "-APIvararg_Fab_" #name, \
+     (void*)name,             \
+     (void*)defstring_##name, \
+     (void*)&InvokeReaScriptAPI<&name>}
+
+static const ApiFunction apiFunctions[] = {
+    API_FUNCTION(Get),
+    API_FUNCTION(Do),
+    API_FUNCTION(Map),
+    API_FUNCTION(Clear),
+    API_FUNCTION(Dump),
+};
+
+static int commandIds[COMMAND_COUNT] = {};
+static bool isRegistered = false;
+
+static bool OnAction(KbdSectionInfo*, int commandId, int val, int, int relmode, HWND)
+{
+    int command = 1;
+    while (command <= COMMAND_COUNT && commandIds[command - 1] != commandId)
+        command++;
+    if (command > COMMAND_COUNT)
+        return false;
+
+    bool isEncoder = command <= ENCODER_COUNT;
+    if (isEncoder && relmode == 0)
+        ShowConsoleMsg("Not MIDI Relative\n");
+    else if (isEncoder || val != 0) // a button sends 0 when it is released
+        ProcessCommand(command, val, relmode);
+    return true;
+}
+
+// Returns false when the action can't be registered.
+static bool RegisterAction(int command, bool isUnregistering)
+{
+    static const char* const groupNames[] = {"Encoder", "Encoder Push", "Button", "FX"};
+    char id[32] = "";
+    char name[64] = "";
+    int index = command - 1;
+    snprintf(id, sizeof(id), "AK5K_REAFAB%d", command);
+    snprintf(name, sizeof(name), "ReaFab %s %d", groupNames[index / ENCODER_COUNT], index % ENCODER_COUNT + 1);
+    custom_action_register_t action = {0, id, name, nullptr};
+    if (isUnregistering)
     {
-        regAction = std::string{"-"} + regAction;
-        regHook = std::string{"-"} + regHook;
+        plugin_register("-custom_action", &action);
+        commandIds[index] = 0;
+        return true;
     }
+    commandIds[index] = plugin_register("custom_action", &action);
+    if (commandIds[index] != 0)
+        return true;
+    char message[256] = "";
+    snprintf(
+        message,
+        sizeof(message),
+        "ReaFab did not start: the action %s exists already. Is there a second copy of ReaFab in UserPlugins?\n",
+        id
+    );
+    ShowConsoleMsg(message);
+    return false;
+}
 
-    for (int i = 0; i < count; i++)
+bool Register()
+{
+    for (int command = 1; command <= COMMAND_COUNT; command++)
     {
-        std::string commandStr{"AK5K_REAFAB"};
-        std::string actionStr{"ReaFab Encoder "};
-        commandStr = commandStr + std::to_string(i + 1);
-        actionStr = actionStr + std::to_string(i + 1);
-        custom_action_register_t action = {0, commandStr.c_str(), actionStr.c_str(), NULL};
-        auto commandId = plugin_register(regAction.c_str(), &action);
-        actions[commandId] = i + 1;
+        if (RegisterAction(command, false))
+            continue;
+        while (--command >= 1)
+            RegisterAction(command, true);
+        return false;
     }
-
-    for (int i = 0; i < count; i++)
+    plugin_register("hookcommand2", (void*)OnAction);
+    for (const ApiFunction& api : apiFunctions)
     {
-        std::string commandStr{"AK5K_REAFAB"};
-        std::string actionStr{"ReaFab Encoder Push "};
-        commandStr = commandStr + std::to_string(i + count + 1);
-        actionStr = actionStr + std::to_string(i + 1);
-        custom_action_register_t action = {0, commandStr.c_str(), actionStr.c_str(), NULL};
-        auto commandId = plugin_register(regAction.c_str(), &action);
-        actions[commandId] = i + count + 1;
+        plugin_register(api.functionName + 1, api.function);
+        plugin_register(api.definitionName + 1, api.definition);
+        plugin_register(api.varargName + 1, api.vararg);
     }
-
-    count = 8;
-    for (int i = 0; i < count; i++)
-    {
-        std::string commandStr{"AK5K_REAFAB"};
-        std::string actionStr{"ReaFab Button "};
-        commandStr = commandStr + std::to_string(i + 2 * count + 1);
-        actionStr = actionStr + std::to_string(i + 1);
-        custom_action_register_t action = {0, commandStr.c_str(), actionStr.c_str(), NULL};
-        auto commandId = plugin_register(regAction.c_str(), &action);
-        actions[commandId] = i + 2 * count + 1;
-    }
-
-    count = 8;
-    for (int i = 0; i < count; i++)
-    {
-        std::string commandStr{"AK5K_REAFAB"};
-        std::string actionStr{"ReaFab FX "};
-        commandStr = commandStr + std::to_string(i + 3 * count + 1);
-        actionStr = actionStr + std::to_string(i + 1);
-        custom_action_register_t action = {0, commandStr.c_str(), actionStr.c_str(), NULL};
-        auto commandId = plugin_register(regAction.c_str(), &action);
-        actions[commandId] = i + 3 * count + 1;
-    }
-
-    plugin_register(regHook.c_str(), (void*)OnAction);
-
-    if (load)
-    {
-        plugin_register("API_Fab_Get", (void*)Get);
-        plugin_register("APIdef_Fab_Get", (void*)defstring_Get);
-        plugin_register("APIvararg_Fab_Get", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Get>));
-
-        plugin_register("API_Fab_Do", (void*)Do);
-        plugin_register("APIdef_Fab_Do", (void*)defstring_Do);
-        plugin_register("APIvararg_Fab_Do", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Do>));
-
-        plugin_register("API_Fab_Map", (void*)Map);
-        plugin_register("APIdef_Fab_Map", (void*)defstring_Map);
-        plugin_register("APIvararg_Fab_Map", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Map>));
-
-        plugin_register("API_Fab_Clear", (void*)Clear);
-        plugin_register("APIdef_Fab_Clear", (void*)defstring_Clear);
-        plugin_register("APIvararg_Fab_Clear", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Clear>));
-
-        plugin_register("API_Fab_Dump", (void*)Dump);
-        plugin_register("APIdef_Fab_Dump", (void*)defstring_Dump);
-        plugin_register("APIvararg_Fab_Dump", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Dump>));
-    }
-    else
-    {
-        plugin_register("-API_Fab_Dump", (void*)Dump);
-        plugin_register("-APIdef_Fab_Dump", (void*)defstring_Dump);
-        plugin_register("-APIvararg_Fab_Dump", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Dump>));
-
-        plugin_register("-API_Fab_Get", (void*)Get);
-        plugin_register("-APIdef_Fab_Get", (void*)defstring_Get);
-        plugin_register("-APIvararg_Fab_Get", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Get>));
-
-        plugin_register("-API_Fab_Do", (void*)Do);
-        plugin_register("-APIdef_Fab_Do", (void*)defstring_Do);
-        plugin_register("-APIvararg_Fab_Do", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Do>));
-
-        plugin_register("-API_Fab_Map", (void*)Map);
-        plugin_register("-APIdef_Fab_Map", (void*)defstring_Map);
-        plugin_register("-APIvararg_Fab_Map", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Map>));
-
-        plugin_register("-API_Fab_Clear", (void*)Clear);
-        plugin_register("-APIdef_Fab_Clear", (void*)defstring_Clear);
-        plugin_register("-APIvararg_Fab_Clear", reinterpret_cast<void*>(&InvokeReaScriptAPI<&Clear>));
-    }
-
     MapPlugins();
+    isRegistered = true;
+    return true;
+}
 
-    return;
+void Unregister()
+{
+    if (!isRegistered)
+        return;
+    for (const ApiFunction& api : apiFunctions)
+    {
+        plugin_register(api.varargName, api.vararg);
+        plugin_register(api.definitionName, api.definition);
+        plugin_register(api.functionName, api.function);
+    }
+    plugin_register("-hookcommand2", (void*)OnAction);
+    for (int command = 1; command <= COMMAND_COUNT; command++)
+        RegisterAction(command, true);
+    isRegistered = false;
 }
 
 } // namespace reafab

@@ -1,64 +1,88 @@
-#ifndef REAFAB_HPP
-#define REAFAB_HPP
+#pragma once
 
-#include <cmath>
-#include <ctime>
 #include <map>
-#include <mutex>
-#include <fstream>
 #include <string>
 #include <vector>
 
-#include <reaper_imgui_functions.h>
+#include <WDL/wdltypes.h>
 #include <reaper_plugin_functions.h>
-#include <reascript_vararg.hpp>
 
+// Everything here runs on REAPER's main thread. A call into REAPER can call ReaFab again, for example when a plugin
+// shows a message box, so no function keeps a reference to a mapping over such a call.
 namespace reafab
 {
 
-#define NUMCONTROLTYPES 8
+// Commands 1 to 8 are encoders, 9 to 24 buttons, and 25 to 32 select the FX.
+#define ENCODER_COUNT  8
+#define MAPPABLE_COUNT 24
+#define COMMAND_COUNT  32
 
-extern int inputValue;
-extern MediaTrack* prevTrack;
-extern MediaTrack* track; // current track
-extern bool hidden;
-extern char bufOut[BUFSIZ];
-extern size_t currentFXindex;
-extern std::map<GUID*, int> previousBand;
-extern std::map<int, int> actions;
-extern std::mutex m;
-extern std::vector<int> fxIndices;
-
-struct ControlTarget
+// How a command changes its parameter. Scripts and dumps use the numbers.
+enum ControlType
 {
-    std::string paramId;
-    int control{0};
-    int bands{0};
-    // double step {1.};
-    double step{0.0013123359531164};
-    double accel{1.};
-    double minval{0};
-    double maxval{0};
+    CONTROL_DIRECT = 1,
+    CONTROL_BAND,
+    CONTROL_CYCLE,
+    CONTROL_INVERT,
+    CONTROL_TOGGLE,
+    CONTROL_RANGE,
+    CONTROL_TOGGLE_RANGE,
+    CONTROL_CONTINUOUS
 };
 
-extern std::map<std::string, std::map<int, ControlTarget>> controlMap;
+class ControlTarget
+{
+public:
+    std::string paramId; // starts with "-" when the direction is reversed, and has "00" in place of the band
+    int control{0};
+    int bands{0};
+    double step{0.0013123359531164};
+    double accel{1.};
+    double minval{0}; // only when hasMinimum, otherwise the parameter's own
+    double maxval{0};
+    bool hasMinimum{false};
+    bool hasMaximum{false};
+};
 
-void Initialize();
+typedef std::map<int, ControlTarget> Mapping; // by command
 
-// Only while isValid(). The mapping of the command for the current FX, or null. Valid until controlMap changes.
-const ControlTarget* FindControlTarget(int command);
+// By a part of the FX name. The longest one that has the command wins.
+extern std::map<std::string, Mapping> controlMap;
 
-// Only while isValid(). Its index in the current FX, or -1.
-int FindParameter(const ControlTarget& target);
+void MapPlugins();
+
+// Null when there is none. Valid until controlMap changes.
+const ControlTarget* FindControlTarget(const std::string& fxName, int command);
+
+// The name that the FX has without the user's own one
+std::string GetFxName(MediaTrack* track, int fx);
+
+// The FX of the track that have a mapping
+std::vector<int> GetSupportedFxs(MediaTrack* track);
+
+// What the commands control
+class Selection
+{
+public:
+    MediaTrack* track{nullptr};
+    int fx{0};
+    std::string fxName;
+};
+
+// Returns false when no track is selected, or when it has no supported FX.
+bool GetSelection(Selection* selection);
+
+// The name of the parameter that the target controls now
+std::string GetParameterName(const Selection& selection, const ControlTarget& target);
+
+// Returns -1 when the FX has no such parameter.
+int FindParameter(const Selection& selection, int command, const std::string& name);
 
 void ProcessCommand(int command, int val, int relmode = 1);
-bool isValid();
-bool OnAction(KbdSectionInfo* sec, int command, int val, int valhw, int relmode, HWND hwnd);
 
-void Register(bool load);
+// Returns false when another copy of the plugin has the actions. This one then stays idle.
+bool Register();
+void Unregister();
 void RegisterImGui();
 void UnregisterImGui();
-void MapPlugins();
 } // namespace reafab
-
-#endif

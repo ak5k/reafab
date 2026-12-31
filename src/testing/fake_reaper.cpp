@@ -23,13 +23,19 @@ static FakeTrack* GetTrackOrFail(MediaTrack* handle)
 static FakeFx* FindFx(MediaTrack* handle, int index)
 {
     FakeTrack* track = GetTrackOrFail(handle);
-    return track && index >= 0 && index < (int)track->fxs.size() ? track->fxs[index].get() : nullptr;
+    if (track && index >= 0 && index < (int)track->fxs.size())
+        return track->fxs[index].get();
+    ADD_FAILURE() << "There is no FX " << index;
+    return nullptr;
 }
 
 static FakeParameter* FindParameter(MediaTrack* handle, int fxIndex, int index)
 {
     FakeFx* fx = FindFx(handle, fxIndex);
-    return fx && index >= 0 && index < (int)fx->parameters.size() ? &fx->parameters[index] : nullptr;
+    if (fx && index >= 0 && index < (int)fx->parameters.size())
+        return &fx->parameters[index];
+    ADD_FAILURE() << "There is no parameter " << index;
+    return nullptr;
 }
 
 static bool CopyText(const std::string& text, char* textOut, int size)
@@ -87,7 +93,15 @@ static GUID* FakeTrackFX_GetFXGUID(MediaTrack* track, int fxIndex)
 static bool FakeTrackFX_GetFXName(MediaTrack* track, int fxIndex, char* nameOut, int size)
 {
     FakeFx* fx = FindFx(track, fxIndex);
-    return fx && CopyText(fx->name, nameOut, size);
+    return fx && CopyText(fx->userName.empty() ? fx->name : fx->userName, nameOut, size);
+}
+
+static bool FakeTrackFX_GetNamedConfigParm(MediaTrack* track, int fxIndex, const char* name, char* textOut, int size)
+{
+    FakeFx* fx = FindFx(track, fxIndex);
+    if (strcmp(name, "original_name") != 0)
+        ADD_FAILURE() << "The fake doesn't model the FX value " << name;
+    return fx && CopyText(fx->name, textOut, size);
 }
 
 static bool FakeTrackFX_GetFormattedParamValue(MediaTrack* track, int fxIndex, int index, char* textOut, int size)
@@ -157,7 +171,11 @@ static bool FakeTrackFX_SetParam(MediaTrack* track, int fxIndex, int index, doub
     FakeParameter* parameter = FindParameter(track, fxIndex, index);
     if (!parameter)
         return false;
-    parameter->value = std::clamp(value, parameter->minimum, parameter->maximum);
+    EXPECT_GE(value, parameter->minimum);
+    EXPECT_LE(value, parameter->maximum);
+    parameter->value = value;
+    if (fakeReaper.onFxChange)
+        fakeReaper.onFxChange();
     return true;
 }
 
@@ -165,13 +183,15 @@ static void FakeTrackFX_Show(MediaTrack* handle, int fxIndex, int mode)
 {
     FakeTrack* track = GetTrackOrFail(handle);
     if (!FindFx(handle, fxIndex))
-        ADD_FAILURE() << "There is no FX " << fxIndex;
-    else if (mode == 0)
+        return;
+    if (mode == 0)
         track->shownFx = -1;
     else if (mode == 1)
         track->shownFx = fxIndex;
     else if (mode != 2) // hides a floating window, which the fake doesn't have
         ADD_FAILURE() << "The fake can't show an FX with mode " << mode;
+    if (fakeReaper.onFxChange)
+        fakeReaper.onFxChange();
 }
 
 static int Fakeplugin_register(const char* type, void* pointer)
@@ -206,7 +226,8 @@ static int Fakeplugin_register(const char* type, void* pointer)
 
     if (isRegistered)
     {
-        ADD_FAILURE() << "There is already one registered for " << type << " " << registration.idStr;
+        if (registration.type != "custom_action") // another copy of the plugin may have the same actions
+            ADD_FAILURE() << "There is already one registered for " << type;
         return 0;
     }
     if (registration.type == "custom_action")
@@ -225,6 +246,7 @@ static void ExpectContext(ImGui_Context* context)
 {
     EXPECT_EQ(context, imGuiContext);
     EXPECT_EQ(fakeReaper.imGuiContextCount, 1);
+    EXPECT_TRUE(fakeReaper.isImGuiContextValid);
 }
 
 static void FakeImGui_GetVersion(char*, int, char*, int)
@@ -238,7 +260,8 @@ static int FakeImGui_Cond_FirstUseEver()
 
 static ImGui_Context* FakeImGui_CreateContext(const char*, int*)
 {
-    fakeReaper.imGuiContextCount++;
+    fakeReaper.imGuiContextCount = 1;
+    fakeReaper.isImGuiContextValid = true;
     return imGuiContext;
 }
 
@@ -250,7 +273,7 @@ static void FakeImGui_DestroyContext(ImGui_Context* context)
 
 static bool FakeImGui_ValidatePtr(void* pointer, const char*)
 {
-    return pointer == imGuiContext && fakeReaper.imGuiContextCount > 0;
+    return pointer == imGuiContext && fakeReaper.imGuiContextCount > 0 && fakeReaper.isImGuiContextValid;
 }
 
 static void FakeImGui_SetNextWindowSize(ImGui_Context* context, double, double, int*)
@@ -321,6 +344,7 @@ static const FakeFunction functions[] = {
     FAKE(TrackFX_GetFXGUID),
     FAKE(TrackFX_GetFXName),
     FAKE(TrackFX_GetFormattedParamValue),
+    FAKE(TrackFX_GetNamedConfigParm),
     FAKE(TrackFX_GetNumParams),
     FAKE(TrackFX_GetOpen),
     FAKE(TrackFX_GetParamEx),
@@ -354,7 +378,8 @@ static void* Fakeplugin_getapi(const char* name)
 {
     for (const FakeFunction& function : imGuiFunctions)
         if (fakeReaper.hasImGui && !strcmp(function.name, name))
-            return function.pointer;
+            return !fakeReaper.hasImGuiDestroyContext && !strcmp(name, "ImGui_DestroyContext") ? nullptr
+                                                                                               : function.pointer;
     return GetFakeFunction(name);
 }
 

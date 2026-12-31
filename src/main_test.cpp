@@ -31,8 +31,19 @@ TEST(PluginEntryTest, LoadNamesTheFunctionThatReaperLacks)
         fakeReaper.missingFunctions.insert(name);
         EXPECT_EQ(LoadFakePlugin(), 0);
         EXPECT_TRUE(fakeReaper.registrations.empty());
-        // ShowConsoleMsg reports the others, so nothing can report it.
-        std::string reportedName = name == "ShowConsoleMsg" ? "" : "\"" + name + "\"";
-        EXPECT_NE(fakeReaper.console.find(reportedName), std::string::npos) << fakeReaper.console;
+        if (name == "ShowConsoleMsg") // which reports the others
+            continue;
+        EXPECT_NE(fakeReaper.console.find("\"" + name + "\""), std::string::npos) << fakeReaper.console;
     }
+}
+
+TEST(PluginEntryTest, SecondCopyOfThePluginStaysIdleAndSaysSo)
+{
+    ResetFakeReaper();
+    fakeReaper.registrations.push_back({"custom_action", nullptr, "AK5K_REAFAB7", "ReaFab Encoder 7", 40000});
+    EXPECT_EQ(LoadFakePlugin(), 1);
+    EXPECT_EQ(fakeReaper.registrations.size(), 1u);
+    EXPECT_NE(fakeReaper.console.find("AK5K_REAFAB7"), std::string::npos) << fakeReaper.console;
+    UnloadFakePlugin();
+    EXPECT_EQ(fakeReaper.registrations.size(), 1u);
 }

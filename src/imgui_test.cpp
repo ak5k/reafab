@@ -61,3 +61,56 @@ TEST_F(MonitorTest, UnloadUnregistersEverythingWhileTheMonitorIsOpen)
     for (const FakeRegistration& registration : fakeReaper.registrations)
         ADD_FAILURE() << registration.type << " " << registration.idStr << " is still registered.";
 }
+
+TEST_F(MonitorTest, ShowingAnFxDoesNotChangeItsBand)
+{
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    RunFakeTimers();
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(((bool (*)(int, int*, int*))GetRegisteredApi("Get"))(2, &fx, &parameter));
+    EXPECT_EQ(parameter, 0);
+    UnloadFakePlugin();
+}
+
+TEST_F(MonitorTest, ClosesWithoutTheFunctionThatNewReaImGuiLacks)
+{
+    fakeReaper.hasImGuiDestroyContext = false;
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    fakeReaper.isMonitorOpen = false;
+    RunFakeTimers();
+    EXPECT_EQ(CountFakeRegistrations("timer"), 0);
+    UnloadFakePlugin();
+}
+
+TEST_F(MonitorTest, ReplacesAContextThatReaImGuiDropped)
+{
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    RunFakeTimers();
+    fakeReaper.isImGuiContextValid = false;
+    RunFakeTimers();
+    EXPECT_TRUE(isShown("Band 1 Gain"));
+    UnloadFakePlugin();
+}
+
+TEST_F(MonitorTest, ShowsEachMappingOnce)
+{
+    typedef bool (*MapFunction)(
+        const char*,
+        int,
+        const char*,
+        int,
+        const int*,
+        const double*,
+        const double*,
+        const double*,
+        const double*
+    );
+    MapFunction map = (MapFunction)GetRegisteredApi("Map");
+    ASSERT_TRUE(map("Pro-Q 3", 24, "Output Level", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    RunFakeTimers();
+    const std::vector<std::string>& texts = fakeReaper.monitorTexts;
+    EXPECT_EQ(std::count(texts.begin(), texts.end(), "Output Level"), 1);
+    UnloadFakePlugin();
+}
