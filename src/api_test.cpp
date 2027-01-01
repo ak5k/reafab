@@ -82,8 +82,12 @@ TEST_F(ApiTest, PublishedFunctionsAreUnchanged)
         EXPECT_EQ(CountFakeRegistrations((std::string("APIvararg_Fab_") + published.name).c_str()), 1);
         const char* definition = nullptr;
         for (const FakeRegistration& registration : fakeReaper.registrations)
+        {
             if (registration.type == std::string("APIdef_Fab_") + published.name)
+            {
                 definition = (const char*)registration.pointer;
+            }
+        }
         ASSERT_NE(definition, nullptr);
         EXPECT_STREQ(definition, published.returnType);
         definition += strlen(definition) + 1;
@@ -154,7 +158,9 @@ TEST_F(ApiTest, EncoderUsesTheStepOfASteppedParameter)
     EXPECT_TRUE(Do(2, 1));
     EXPECT_EQ(fx->parameters[0].value, 0.5);
     for (int i = 0; i < 5; i++)
+    {
         EXPECT_TRUE(Do(1, 1));
+    }
     EXPECT_EQ(fx->parameters[0].value, 1.);
 }
 
@@ -306,7 +312,9 @@ TEST_F(ApiTest, DumpWritesOneMappingPerLine)
     bool hasCommaLocale = setlocale(LC_NUMERIC, "fi-FI") || setlocale(LC_NUMERIC, "fi_FI.UTF-8");
     ((void (*)())GetRegisteredApi("Dump"))();
     if (hasCommaLocale)
+    {
         setlocale(LC_NUMERIC, "C");
+    }
 
     std::vector<std::string> lines;
     for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder / "Scripts"))
@@ -315,7 +323,9 @@ TEST_F(ApiTest, DumpWritesOneMappingPerLine)
         ASSERT_NE(file, nullptr);
         char line[256] = "";
         while (fgets(line, sizeof(line), file))
+        {
             lines.push_back(line);
+        }
         fclose(file);
     }
     std::filesystem::remove_all(folder);

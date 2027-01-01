@@ -47,10 +47,14 @@ const ControlTarget* FindControlTarget(const std::string& fxName, int command)
     for (const std::pair<const std::string, Mapping>& mapping : controlMap)
     {
         if (fxName.find(mapping.first) == std::string::npos || (found && mapping.first.size() <= foundLength))
+        {
             continue;
+        }
         Mapping::const_iterator target = mapping.second.find(command);
         if (target == mapping.second.end())
+        {
             continue;
+        }
         found = &target->second;
         foundLength = mapping.first.size();
     }
@@ -61,7 +65,9 @@ std::string GetFxName(MediaTrack* track, int fx)
 {
     char name[512] = "";
     if (!TrackFX_GetNamedConfigParm(track, fx, "original_name", name, sizeof(name)))
+    {
         TrackFX_GetFXName(track, fx, name, sizeof(name)); // an old REAPER
+    }
     return name;
 }
 
@@ -88,10 +94,14 @@ bool GetSelection(Selection* selection)
 {
     selection->track = GetSelectedTrack2(nullptr, 0, true);
     if (!selection->track)
+    {
         return false;
+    }
     std::vector<int> fxs = GetSupportedFxs(selection->track);
     if (fxs.empty())
+    {
         return false;
+    }
     selection->fx = fxs[selectedSlot < (int)fxs.size() ? selectedSlot : 0];
     selection->fxName = GetFxName(selection->track, selection->fx);
     return true;
@@ -101,8 +111,12 @@ static int* FindBand(const Selection& selection)
 {
     const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
     for (FxBand& fxBand : fxBands)
+    {
         if (guid && !memcmp(&fxBand.fx, guid, sizeof(GUID)))
+        {
             return &fxBand.band;
+        }
+    }
     return nullptr;
 }
 
@@ -113,7 +127,9 @@ static void ChangeBand(const Selection& selection, int bandCount, int change)
     {
         const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
         if (!guid)
+        {
             return;
+        }
         fxBands.push_back({*guid, 1});
         band = &fxBands.back().band;
     }
@@ -130,7 +146,9 @@ std::string GetParameterName(const Selection& selection, const ControlTarget& ta
         name.replace(placeholder, 2, std::to_string(band ? std::min(*band, target.bands) : 1));
     }
     if (name.rfind("-", 0) == 0) // reversed direction
+    {
         name.erase(0, 1);
+    }
 
     // FabFilter Pro-G has separate parameters for its upward style.
     if (selection.fxName.find("Pro-G") != std::string::npos && (name == "Threshold" || name == "Ratio"))
@@ -138,7 +156,9 @@ std::string GetParameterName(const Selection& selection, const ControlTarget& ta
         char style[64] = "";
         TrackFX_GetFormattedParamValue(selection.track, selection.fx, 5, style, sizeof(style));
         if (!strcmp(style, "Upward"))
+        {
             name += " (Upward)";
+        }
     }
     return name;
 }
@@ -159,12 +179,16 @@ int FindParameter(const Selection& selection, int command, const std::string& na
         && found.name == name
         && HasGuid(found.fx, selection.track, selection.fx)
         && HasParameterName(selection, found.index, name))
+    {
         return found.index;
+    }
 
     for (int i = 0; i < count; i++)
     {
         if (!HasParameterName(selection, i, name))
+        {
             continue;
+        }
         const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
         if (guid)
         {
@@ -184,9 +208,13 @@ static void ControlParameter(const Selection& selection, const ControlTarget& ta
     double middle = 0.;
     double value = TrackFX_GetParamEx(selection.track, selection.fx, index, &minimum, &maximum, &middle);
     if (target.hasMinimum)
+    {
         minimum = target.minval;
+    }
     if (target.hasMaximum)
+    {
         maximum = target.maxval;
+    }
 
     double detectedStep = 0.;
     double smallStep = 0.;
@@ -221,17 +249,29 @@ static void ControlParameter(const Selection& selection, const ControlTarget& ta
     }
 
     if (target.control == CONTROL_INVERT)
+    {
         newValue = middle - (value - middle);
+    }
     else if (isToggle)
+    {
         newValue = fabs(value - minimum) <= tolerance ? maximum : minimum;
+    }
     else if (target.control == CONTROL_CYCLE && change > 0 && value >= maximum - tolerance)
+    {
         newValue = minimum;
+    }
     else if (target.control == CONTROL_CYCLE && change < 0 && value <= minimum + tolerance)
+    {
         newValue = maximum;
+    }
     else if (target.control == CONTROL_CYCLE)
+    {
         newValue = value + step * change;
+    }
     else
+    {
         newValue = value + step * change * (abs(change) > 1 ? target.accel : 1.);
+    }
 
     newValue = std::min(std::max(newValue, minimum), maximum);
     TrackFX_SetParam(selection.track, selection.fx, index, newValue);
@@ -255,11 +295,17 @@ static void ShowFxChain(const Selection& selection)
 static int GetChange(int val, int relmode)
 {
     if (relmode == 1 && val > 64)
+    {
         return val - 128;
+    }
     if (relmode == 2)
+    {
         return val - 64;
+    }
     if (relmode == 3 && val > 64)
+    {
         return 64 - val;
+    }
     return val;
 }
 
@@ -271,28 +317,40 @@ static void RunCommand(int command, int change)
         int slot = command - MAPPABLE_COUNT - 1;
         MediaTrack* track = GetSelectedTrack2(nullptr, 0, true);
         if (!track || slot >= (int)GetSupportedFxs(track).size())
+        {
             return;
+        }
         selectedSlot = slot;
         if (GetSelection(&selection))
+        {
             ShowFxChain(selection);
+        }
         return;
     }
 
     if (!GetSelection(&selection))
+    {
         return;
+    }
     if (selection.track != previousTrack)
     {
         previousTrack = selection.track;
         if (!isChainHidden)
+        {
             TrackFX_Show(selection.track, selection.fx, 1);
+        }
     }
 
     const ControlTarget* found = FindControlTarget(selection.fxName, command);
     if (!found)
+    {
         return;
+    }
     ControlTarget target = *found;
     if (target.paramId.rfind("-", 0) == 0)
+    {
         change = -change;
+    }
     if (target.control == CONTROL_BAND)
     {
         ChangeBand(selection, target.bands, change < 0 ? -1 : 1);
@@ -300,13 +358,17 @@ static void RunCommand(int command, int change)
     }
     int index = FindParameter(selection, command, GetParameterName(selection, target));
     if (index != -1)
+    {
         ControlParameter(selection, target, index, change);
+    }
 }
 
 void ProcessCommand(int command, int val, int relmode)
 {
     if (isBusy)
+    {
         return;
+    }
     isBusy = true;
     RunCommand(command, command > ENCODER_COUNT ? 1 : GetChange(val, relmode));
     isBusy = false;

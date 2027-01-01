@@ -23,7 +23,9 @@ void MapPlugins()
     tempMap[21] = ControlTarget{"-Band 00 Slope", 1, bands};
     tempMap[22] = ControlTarget{"Band 00 Slope", 1, bands};
     for (auto&& i : tempMap)
+    {
         i.second.accel = 3;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -38,7 +40,9 @@ void MapPlugins()
     tempMap[17] = ControlTarget{"-Style", 1};
     tempMap[18] = ControlTarget{"Style", 1};
     for (auto&& i : tempMap)
+    {
         i.second.accel = 3;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -54,7 +58,9 @@ void MapPlugins()
     tempMap[19] = ControlTarget{"Stereo Link Mode", 1};
     tempMap[20] = ControlTarget{"Lookahead Enabled", 1};
     for (auto&& i : tempMap)
+    {
         i.second.accel = 3;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -72,7 +78,9 @@ void MapPlugins()
     tempMap[19] = ControlTarget{"Auto Gain", 1};
     tempMap[20] = ControlTarget{"Auto Release", 1};
     for (auto&& i : tempMap)
+    {
         i.second.accel = 3;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -88,7 +96,9 @@ void MapPlugins()
     tempMap[18] = ControlTarget{"Style", 1};
     tempMap[19] = ControlTarget{"Unity Gain", 1};
     for (auto&& i : tempMap)
+    {
         i.second.accel = 3;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -107,7 +117,9 @@ void MapPlugins()
     tempMap[18] = ControlTarget{"band", 2, bands};
     tempMap[19] = ControlTarget{"Band 00 Dynamics Mode", 1, bands};
     for (auto&& i : tempMap)
+    {
         i.second.accel = 3;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -142,7 +154,9 @@ void MapPlugins()
     tempMap[17] = ControlTarget{"Auto Make Up Gain", 1};
     tempMap[18] = ControlTarget{"Auto Release", 1};
     for (auto&& i : tempMap)
+    {
         i.second.step = i.second.step * 2;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -164,7 +178,9 @@ void MapPlugins()
     tempMap[8] = ControlTarget{"Wet", 1};
     tempMap[17] = ControlTarget{"Invert Wet", 5};
     for (auto&& i : tempMap)
+    {
         i.second.step = i.second.step * 2;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -184,7 +200,9 @@ void MapPlugins()
     tempMap[20] = ControlTarget{"00-Auto Release", 5, bands};
     tempMap[21] = ControlTarget{"00-FeedBack Detector", 5, bands};
     for (auto&& i : tempMap)
+    {
         i.second.step = i.second.step * 2;
+    }
     controlMap[id] = tempMap;
 
     tempMap.clear();
@@ -196,7 +214,9 @@ void MapPlugins()
     tempMap[17] = ControlTarget{"-band", 2, bands};
     tempMap[18] = ControlTarget{"band", 2, bands};
     for (auto&& i : tempMap)
+    {
         i.second.step = i.second.step * 2;
+    }
     controlMap[id] = tempMap;
 
     return;

@@ -14,8 +14,12 @@ FakeReaper fakeReaper;
 static FakeTrack* GetTrackOrFail(MediaTrack* handle)
 {
     for (const std::unique_ptr<FakeTrack>& track : fakeReaper.tracks)
+    {
         if (track.get() == (FakeTrack*)handle)
+        {
             return track.get();
+        }
+    }
     ADD_FAILURE() << "The track doesn't exist.";
     return nullptr;
 }
@@ -24,7 +28,9 @@ static FakeFx* FindFx(MediaTrack* handle, int index)
 {
     FakeTrack* track = GetTrackOrFail(handle);
     if (track && index >= 0 && index < (int)track->fxs.size())
+    {
         return track->fxs[index].get();
+    }
     ADD_FAILURE() << "There is no FX " << index;
     return nullptr;
 }
@@ -33,7 +39,9 @@ static FakeParameter* FindParameter(MediaTrack* handle, int fxIndex, int index)
 {
     FakeFx* fx = FindFx(handle, fxIndex);
     if (fx && index >= 0 && index < (int)fx->parameters.size())
+    {
         return &fx->parameters[index];
+    }
     ADD_FAILURE() << "There is no parameter " << index;
     return nullptr;
 }
@@ -48,10 +56,16 @@ static double FakeGetMediaTrackInfo_Value(MediaTrack* handle, const char* name)
 {
     FakeTrack* track = GetTrackOrFail(handle);
     if (strcmp(name, "IP_TRACKNUMBER") != 0)
+    {
         ADD_FAILURE() << "The fake doesn't model the track value " << name;
+    }
     for (int i = 0; i < (int)fakeReaper.tracks.size(); i++)
+    {
         if (fakeReaper.tracks[i].get() == track)
+        {
             return i + 1;
+        }
+    }
     return 0.;
 }
 
@@ -74,7 +88,9 @@ static bool FakeGetTrackName(MediaTrack* handle, char* nameOut, int size)
 static void FakeShowConsoleMsg(const char* message)
 {
     if (message[0] == 0) // an empty text clears the console
+    {
         fakeReaper.console.clear();
+    }
     fakeReaper.console += message;
 }
 
@@ -100,7 +116,9 @@ static bool FakeTrackFX_GetNamedConfigParm(MediaTrack* track, int fxIndex, const
 {
     FakeFx* fx = FindFx(track, fxIndex);
     if (strcmp(name, "original_name") != 0)
+    {
         ADD_FAILURE() << "The fake doesn't model the FX value " << name;
+    }
     return fx && CopyText(fx->name, textOut, size);
 }
 
@@ -133,7 +151,9 @@ static double FakeTrackFX_GetParamEx(
 {
     FakeParameter* parameter = FindParameter(track, fxIndex, index);
     if (!parameter)
+    {
         return 0.;
+    }
     *minimumOut = parameter->minimum;
     *maximumOut = parameter->maximum;
     *middleOut = parameter->middle;
@@ -158,7 +178,9 @@ static bool FakeTrackFX_GetParameterStepSizes(
 {
     FakeParameter* parameter = FindParameter(track, fxIndex, index);
     if (!parameter || (parameter->step == 0. && !parameter->isToggle))
+    {
         return false;
+    }
     *stepOut = parameter->step;
     *smallStepOut = parameter->step;
     *largeStepOut = parameter->step;
@@ -170,12 +192,16 @@ static bool FakeTrackFX_SetParam(MediaTrack* track, int fxIndex, int index, doub
 {
     FakeParameter* parameter = FindParameter(track, fxIndex, index);
     if (!parameter)
+    {
         return false;
+    }
     EXPECT_GE(value, parameter->minimum);
     EXPECT_LE(value, parameter->maximum);
     parameter->value = value;
     if (fakeReaper.onFxChange)
+    {
         fakeReaper.onFxChange();
+    }
     return true;
 }
 
@@ -183,15 +209,25 @@ static void FakeTrackFX_Show(MediaTrack* handle, int fxIndex, int mode)
 {
     FakeTrack* track = GetTrackOrFail(handle);
     if (!FindFx(handle, fxIndex))
+    {
         return;
+    }
     if (mode == 0)
+    {
         track->shownFx = -1;
+    }
     else if (mode == 1)
+    {
         track->shownFx = fxIndex;
+    }
     else if (mode != 2) // hides a floating window, which the fake doesn't have
+    {
         ADD_FAILURE() << "The fake can't show an FX with mode " << mode;
+    }
     if (fakeReaper.onFxChange)
+    {
         fakeReaper.onFxChange();
+    }
 }
 
 static int Fakeplugin_register(const char* type, void* pointer)
@@ -210,7 +246,9 @@ static int Fakeplugin_register(const char* type, void* pointer)
            && (registrations[index].type != registration.type
                || registrations[index].pointer != registration.pointer
                || registrations[index].idStr != registration.idStr))
+    {
         index++;
+    }
     bool isRegistered = index < (int)registrations.size();
 
     if (isUnregistering)
@@ -227,11 +265,15 @@ static int Fakeplugin_register(const char* type, void* pointer)
     if (isRegistered)
     {
         if (registration.type != "custom_action") // another copy of the plugin may have the same actions
+        {
             ADD_FAILURE() << "There is already one registered for " << type;
+        }
         return 0;
     }
     if (registration.type == "custom_action")
+    {
         registration.commandId = fakeReaper.nextCommandId++;
+    }
     registrations.push_back(registration);
     return registration.commandId ? registration.commandId : 1;
 }
@@ -377,19 +419,29 @@ static const FakeFunction imGuiFunctions[] = {
 static void* Fakeplugin_getapi(const char* name)
 {
     for (const FakeFunction& function : imGuiFunctions)
+    {
         if (fakeReaper.hasImGui && !strcmp(function.name, name))
+        {
             return !fakeReaper.hasImGuiDestroyContext && !strcmp(name, "ImGui_DestroyContext") ? nullptr
                                                                                                : function.pointer;
+        }
+    }
     return GetFakeFunction(name);
 }
 
 void* GetFakeFunction(const char* name)
 {
     if (fakeReaper.missingFunctions.count(name) > 0)
+    {
         return nullptr;
+    }
     for (const FakeFunction& function : functions)
+    {
         if (!strcmp(function.name, name))
+        {
             return function.pointer;
+        }
+    }
     return nullptr;
 }
 
@@ -397,7 +449,9 @@ std::vector<std::string> GetFakeFunctionNames()
 {
     std::vector<std::string> names;
     for (const FakeFunction& function : functions)
+    {
         names.push_back(function.name);
+    }
     return names;
 }
 
@@ -420,8 +474,12 @@ void UnloadFakePlugin()
 void* GetRegisteredApi(const char* name)
 {
     for (const FakeRegistration& registration : fakeReaper.registrations)
+    {
         if (registration.type == std::string("API_Fab_") + name)
+        {
             return registration.pointer;
+        }
+    }
     return nullptr;
 }
 
@@ -429,8 +487,12 @@ int CountFakeRegistrations(const char* type)
 {
     int count = 0;
     for (const FakeRegistration& registration : fakeReaper.registrations)
+    {
         if (registration.type == type)
+        {
             count++;
+        }
+    }
     return count;
 }
 
@@ -457,15 +519,23 @@ void RunFakeAction(const char* idStr, int value, int relativeMode)
     typedef bool (*Hook)(KbdSectionInfo*, int, int, int, int, HWND);
     int command = 0;
     for (const FakeRegistration& registration : fakeReaper.registrations)
+    {
         if (registration.type == "custom_action" && registration.idStr == idStr)
+        {
             command = registration.commandId;
+        }
+    }
     ASSERT_NE(command, 0) << "There is no action " << idStr;
 
     std::vector<FakeRegistration> registrations = fakeReaper.registrations; // a hook may change them
     for (const FakeRegistration& registration : registrations)
+    {
         if (registration.type == "hookcommand2"
             && ((Hook)registration.pointer)(nullptr, command, value, -1, relativeMode, nullptr))
+        {
             return;
+        }
+    }
     ADD_FAILURE() << "No hook handles " << idStr;
 }
 
@@ -473,7 +543,11 @@ void RunFakeTimers()
 {
     std::vector<FakeRegistration> registrations = fakeReaper.registrations; // a timer may remove itself
     for (const FakeRegistration& registration : registrations)
+    {
         if (registration.type == "timer")
+        {
             ((void (*)())registration.pointer)();
+        }
+    }
     EXPECT_EQ(fakeReaper.openWindowCount, 0);
 }

@@ -14,7 +14,9 @@ namespace reafab
 static bool Do(int command, int val)
 {
     if (command < 1 || command > COMMAND_COUNT || val < 1 || val > 127)
+    {
         return false;
+    }
     ProcessCommand(command, val);
     return true;
 }
@@ -25,8 +27,12 @@ static std::string GetLuaNumber(double value)
     char text[32] = "";
     snprintf(text, sizeof(text), "%.15g", value);
     for (int i = 0; text[i]; i++)
+    {
         if (text[i] == ',')
+        {
             text[i] = '.';
+        }
+    }
     return text;
 }
 
@@ -36,7 +42,9 @@ static std::string GetLuaText(const std::string& text)
     for (int i = 0; i < (int)text.size(); i++)
     {
         if (text[i] == '"' || text[i] == '\\')
+        {
             quoted += '\\';
+        }
         quoted += text[i];
     }
     return quoted + "\"";
@@ -75,7 +83,9 @@ static void Dump()
     }
     file.close();
     if (!file)
+    {
         ShowConsoleMsg("ReaFab could not write the dump to REAPER's Scripts folder.\n");
+    }
 }
 
 static const char* defstring_Dump =
@@ -95,16 +105,22 @@ static bool Get(int command, int* fxOut, int* paramOut)
 {
     Selection selection;
     if (command < 1 || command > MAPPABLE_COUNT || !GetSelection(&selection))
+    {
         return false;
+    }
     const ControlTarget* target = FindControlTarget(selection.fxName, command);
     if (!target)
+    {
         return false;
+    }
     int index = -1;
     if (target->control != CONTROL_BAND)
     {
         index = FindParameter(selection, command, GetParameterName(selection, *target));
         if (index == -1)
+        {
             return false;
+        }
     }
     *fxOut = selection.fx;
     *paramOut = index;
@@ -121,7 +137,9 @@ static const char* defstring_Get =
 static bool Clear(const char* idStringInOptional)
 {
     if (idStringInOptional && idStringInOptional[0])
+    {
         return controlMap.erase(idStringInOptional) > 0;
+    }
     controlMap.clear();
     return true;
 }
@@ -153,33 +171,51 @@ Map(const char* fxId,
         || !paramId
         || control < CONTROL_DIRECT
         || control > CONTROL_CONTINUOUS)
+    {
         return false;
+    }
     if (!IsMissingOrFinite(stepInOptional)
         || !IsMissingOrFinite(accelInOptional)
         || !IsMissingOrFinite(minvalInOptional)
         || !IsMissingOrFinite(maxvalInOptional))
+    {
         return false;
+    }
     if (minvalInOptional && maxvalInOptional && *minvalInOptional > *maxvalInOptional)
+    {
         return false;
+    }
 
     ControlTarget target;
     target.paramId = paramId;
     target.control = control;
     // The name of a band selector is only a label.
     if (bandsInOptional && control != CONTROL_BAND && target.paramId.find("00") == std::string::npos)
+    {
         return false;
+    }
     if (bandsInOptional)
+    {
         target.bands = *bandsInOptional;
+    }
     if (stepInOptional)
+    {
         target.step = *stepInOptional;
+    }
     if (accelInOptional)
+    {
         target.accel = *accelInOptional;
+    }
     target.hasMinimum = minvalInOptional != nullptr;
     if (minvalInOptional)
+    {
         target.minval = *minvalInOptional;
+    }
     target.hasMaximum = maxvalInOptional != nullptr;
     if (maxvalInOptional)
+    {
         target.maxval = *maxvalInOptional;
+    }
     controlMap[fxId][command] = target;
     return true;
 }
@@ -241,15 +277,23 @@ static bool OnAction(KbdSectionInfo*, int commandId, int val, int, int relmode, 
 {
     int command = 1;
     while (command <= COMMAND_COUNT && commandIds[command - 1] != commandId)
+    {
         command++;
+    }
     if (command > COMMAND_COUNT)
+    {
         return false;
+    }
 
     bool isEncoder = command <= ENCODER_COUNT;
     if (isEncoder && relmode == 0)
+    {
         ShowConsoleMsg("Not MIDI Relative\n");
+    }
     else if (isEncoder || val != 0) // a button sends 0 when it is released
+    {
         ProcessCommand(command, val, relmode);
+    }
     return true;
 }
 
@@ -271,7 +315,9 @@ static bool RegisterAction(int command, bool isUnregistering)
     }
     commandIds[index] = plugin_register("custom_action", &action);
     if (commandIds[index] != 0)
+    {
         return true;
+    }
     char message[256] = "";
     snprintf(
         message,
@@ -288,9 +334,13 @@ bool Register()
     for (int command = 1; command <= COMMAND_COUNT; command++)
     {
         if (RegisterAction(command, false))
+        {
             continue;
+        }
         while (--command >= 1)
+        {
             RegisterAction(command, true);
+        }
         return false;
     }
     plugin_register("hookcommand2", (void*)OnAction);
@@ -308,7 +358,9 @@ bool Register()
 void Unregister()
 {
     if (!isRegistered)
+    {
         return;
+    }
     for (const ApiFunction& api : apiFunctions)
     {
         plugin_register(api.varargName, api.vararg);
@@ -317,7 +369,9 @@ void Unregister()
     }
     plugin_register("-hookcommand2", (void*)OnAction);
     for (int command = 1; command <= COMMAND_COUNT; command++)
+    {
         RegisterAction(command, true);
+    }
     isRegistered = false;
 }
 

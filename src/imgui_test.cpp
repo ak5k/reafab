@@ -59,7 +59,9 @@ TEST_F(MonitorTest, UnloadUnregistersEverythingWhileTheMonitorIsOpen)
     RunFakeTimers();
     UnloadFakePlugin();
     for (const FakeRegistration& registration : fakeReaper.registrations)
+    {
         ADD_FAILURE() << registration.type << " " << registration.idStr << " is still registered.";
+    }
 }
 
 TEST_F(MonitorTest, ShowingAnFxDoesNotChangeItsBand)
