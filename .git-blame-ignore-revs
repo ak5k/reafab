@@ -1,2 +1,4 @@
 # style: format with the shared clang-format
 5f65040998b4b185fad0f05224898132cab49bd9
+# style: format the C++ and CMake files
+73939392786281f31363f01a4ca090e75200492f
