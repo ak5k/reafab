@@ -2,6 +2,9 @@
 
 #include <WDL/wdltypes.h>
 
+// The build generates this list of the REAPER API functions that the sources use.
+#include "reaper_api_wants.h"
+#define REAPERAPI_MINIMAL
 #define REAPERAPI_IMPLEMENT
 #include <reaper_plugin_functions.h>
 #define REAIMGUIAPI_IMPLEMENT
@@ -10,13 +13,17 @@
 // Has to come after the headers above, which define the API functions only in this file.
 #include "reafab.h"
 
-#define REQUIRED_API(name) {(void**)&name, #name}
+// Globals, since REAPERAPI_LoadAPI passes only a name to its callback and returns only the number of failures.
+static void* (*getReaperFunction)(const char*) = nullptr;
+static const char* missingFunction = nullptr;
 
-struct ApiImport
+static void* ImportFunction(const char* name)
 {
-    void** pointer;
-    const char* name;
-};
+    void* function = getReaperFunction(name);
+    if (!function && !missingFunction)
+        missingFunction = name;
+    return function;
+}
 
 static void ReportMissingFunction(const char* name)
 {
@@ -38,37 +45,12 @@ static bool LoadApi(void* (*getFunction)(const char*))
     if (!getFunction)
         return false;
 
-    // reaperapi-funcs.sh reports functions that are missing here.
-    const ApiImport imports[] = {
-        REQUIRED_API(ShowConsoleMsg), // first, so that it can report the others
-        REQUIRED_API(GetMediaTrackInfo_Value),
-        REQUIRED_API(GetResourcePath),
-        REQUIRED_API(GetSelectedTrack2),
-        REQUIRED_API(GetTrackName),
-        REQUIRED_API(TrackFX_GetCount),
-        REQUIRED_API(TrackFX_GetFXGUID),
-        REQUIRED_API(TrackFX_GetFXName),
-        REQUIRED_API(TrackFX_GetFormattedParamValue),
-        REQUIRED_API(TrackFX_GetNamedConfigParm),
-        REQUIRED_API(TrackFX_GetNumParams),
-        REQUIRED_API(TrackFX_GetOpen),
-        REQUIRED_API(TrackFX_GetParamEx),
-        REQUIRED_API(TrackFX_GetParamName),
-        REQUIRED_API(TrackFX_GetParameterStepSizes),
-        REQUIRED_API(TrackFX_SetParam),
-        REQUIRED_API(TrackFX_Show),
-        REQUIRED_API(plugin_getapi), // reaper_imgui_functions.h uses it
-        REQUIRED_API(plugin_register),
-    };
-
-    for (const ApiImport& import : imports)
+    getReaperFunction = getFunction;
+    missingFunction = nullptr;
+    if (REAPERAPI_LoadAPI(ImportFunction) != 0)
     {
-        *import.pointer = getFunction(import.name);
-        if (!*import.pointer)
-        {
-            ReportMissingFunction(import.name);
-            return false;
-        }
+        ReportMissingFunction(missingFunction);
+        return false;
     }
     return true;
 }
