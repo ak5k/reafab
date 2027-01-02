@@ -82,3 +82,100 @@ TEST_F(ActionTest, ReleasingAButtonIsNoSecondPress)
     RunFakeAction("AK5K_REAFAB2", 1, 1);
     EXPECT_EQ(fx->parameters[2].value, 0.75);
 }
+
+class PotTest : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        ResetFakeReaper();
+        ASSERT_EQ(LoadFakePlugin(), 1);
+        fx = AddFakeFx(
+            AddFakeTrack("Drums"),
+            "My FX",
+            {
+                {"Band 1 Gain", 0.5, 0., 1., 0.5, 0.0625},
+                {"Band 2 Gain", 0.5, 0., 1., 0.5, 0.0625},
+        }
+        );
+        map = (MapFunction)GetRegisteredApi("Map");
+        get = (GetFunction)GetRegisteredApi("Get");
+        ASSERT_TRUE(map("My FX", 34, "Band 2 Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
+    }
+
+    void TearDown() override
+    {
+        UnloadFakePlugin();
+    }
+
+    typedef bool (*GetFunction)(int command, int* fxOut, int* parameterOut);
+    typedef bool (*MapFunction)(
+        const char* fxId,
+        int command,
+        const char* parameterId,
+        int control,
+        const int* bands,
+        const double* step,
+        const double* acceleration,
+        const double* minimum,
+        const double* maximum
+    );
+
+    FakeFx* fx = nullptr;
+    MapFunction map = nullptr;
+    GetFunction get = nullptr;
+};
+
+TEST_F(PotTest, PotUnderstandsEveryRelativeMode)
+{
+    RunFakeAction("AK5K_REAFAB34", 1, 1);
+    EXPECT_EQ(fx->parameters[1].value, 0.5625);
+    RunFakeAction("AK5K_REAFAB34", 127, 1);
+    EXPECT_EQ(fx->parameters[1].value, 0.5);
+    RunFakeAction("AK5K_REAFAB34", 65, 2);
+    EXPECT_EQ(fx->parameters[1].value, 0.5625);
+    RunFakeAction("AK5K_REAFAB34", 65, 3);
+    EXPECT_EQ(fx->parameters[1].value, 0.5);
+}
+
+TEST_F(PotTest, PotRefusesAbsoluteValues)
+{
+    RunFakeAction("AK5K_REAFAB34", 100, 0);
+    EXPECT_EQ(fx->parameters[1].value, 0.5);
+    EXPECT_EQ(fakeHost.console, "Not MIDI Relative\n");
+}
+
+TEST_F(PotTest, PotDoesNotSelectItsBand)
+{
+    int bands = 2;
+    ASSERT_TRUE(map("My FX", 1, "Band 00 Gain", 1, &bands, nullptr, nullptr, nullptr, nullptr));
+    RunFakeAction("AK5K_REAFAB34", 1, 1);
+    RunFakeAction("AK5K_REAFAB1", 1, 1);
+    EXPECT_EQ(fx->parameters[0].value, 0.5625);
+    EXPECT_EQ(fx->parameters[1].value, 0.5625);
+}
+
+TEST_F(PotTest, CommandsOfPotsAndNotOfFxButtonsCanBeMapped)
+{
+    for (int command : {33, 64})
+    {
+        EXPECT_TRUE(map("My FX", command, "Band 1 Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
+        int fxIndex = -1;
+        int parameter = -1;
+        EXPECT_TRUE(get(command, &fxIndex, &parameter));
+        EXPECT_EQ(parameter, 0);
+    }
+    for (int command : {25, 32, 65})
+    {
+        EXPECT_FALSE(map("My FX", command, "Band 1 Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
+    }
+}
+
+TEST_F(PotTest, DoTurnsAPot)
+{
+    typedef bool (*DoFunction)(int command, int value);
+    DoFunction turn = (DoFunction)GetRegisteredApi("Do");
+    EXPECT_TRUE(turn(34, 127));
+    EXPECT_EQ(fx->parameters[1].value, 0.4375);
+    EXPECT_FALSE(turn(65, 1));
+}

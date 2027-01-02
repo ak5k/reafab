@@ -109,13 +109,14 @@ static const char* defstring_Do =
     "rotation. Second parameter (val) is MIDI CC Relative value. Value 1 is "
     "increment of 1, 127 is decrement of 1. 2 is inc 2, 126 is dec 2 and so "
     "on. For button press (commands 9-32) a value of 127 is recommended. "
+    "Commands 33-64 are pots, which work like encoders. "
     "Returns false if command or val is out of range, otherwise true, also when "
     "there is nothing to control.";
 
 static bool Get(int command, int* fxOut, int* paramOut)
 {
     Selection selection;
-    if (command < 1 || command > MAPPABLE_COUNT || !GetSelection(&selection))
+    if (!IsMappable(command) || !GetSelection(&selection))
     {
         return false;
     }
@@ -142,7 +143,7 @@ static bool Get(int command, int* fxOut, int* paramOut)
 static const char* defstring_Get =
     "bool\0int,int*,int*\0command,fxOut,paramOut\0"
     "Returns target FX and parameter index for given ReaFab command in context "
-    "of selected track and ReaFab FX index. Valid command range 1 ... 24. "
+    "of selected track and ReaFab FX index. Valid command ranges 1 ... 24 and 33 ... 64. "
     "Returns false if no such command mapping is found. Returns param index -1 "
     "for ReaFab internal band change command.";
 
@@ -177,12 +178,7 @@ Map(const char* fxId,
     const double* minvalInOptional,
     const double* maxvalInOptional)
 {
-    if (command < 1
-        || command > MAPPABLE_COUNT
-        || !fxId
-        || !paramId
-        || control < CONTROL_DIRECT
-        || control > CONTROL_CONTINUOUS)
+    if (!IsMappable(command) || !fxId || !paramId || control < CONTROL_DIRECT || control > CONTROL_CONTINUOUS)
     {
         return false;
     }
@@ -246,7 +242,7 @@ static const char* defstring_Map =
     "minvalInOptional,maxvalInOptional\0"
     "Creates control mapping for ReaFab command.\n"
     "fxId e.g. \"ReaComp\".\n"
-    "command 1-8 for encoders, 9-24 for buttons.\n"
+    "command 1-8 for encoders, 9-24 for buttons, 33-64 for pots.\n"
     "paramId e.g. \"Ratio\".\n"
     "control 1 = direct, 2 = band selector, 3 = cycle, 4 = invert, 5 = force "
     "toggle, 6 = force range, 7 = 5 and 6, 8 = force continuous.\n"
@@ -303,12 +299,12 @@ static bool OnAction(KbdSectionInfo*, int commandId, int val, int, int relmode, 
         return false;
     }
 
-    bool isEncoder = command <= ENCODER_COUNT;
-    if (isEncoder && relmode == 0)
+    bool isTurned = IsTurned(command);
+    if (isTurned && relmode == 0)
     {
         ShowConsoleMsg("Not MIDI Relative\n");
     }
-    else if (isEncoder || val != 0) // a button sends 0 when it is released
+    else if (isTurned || val != 0) // a button sends 0 when it is released
     {
         ProcessCommand(command, val, relmode);
     }
@@ -323,7 +319,14 @@ static bool RegisterAction(int command, bool isUnregistering)
     char name[64] = "";
     int index = command - 1;
     snprintf(id, sizeof(id), "AK5K_REAFAB%d", command);
-    snprintf(name, sizeof(name), "ReaFab %s %d", groupNames[index / ENCODER_COUNT], (index % ENCODER_COUNT) + 1);
+    if (command >= FIRST_POT)
+    {
+        snprintf(name, sizeof(name), "ReaFab Pot %d", command - FIRST_POT + 1);
+    }
+    else
+    {
+        snprintf(name, sizeof(name), "ReaFab %s %d", groupNames[index / COLUMN_COUNT], (index % COLUMN_COUNT) + 1);
+    }
     custom_action_register_t action = {0, id, name, nullptr};
     if (isUnregistering)
     {

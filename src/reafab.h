@@ -12,10 +12,14 @@
 namespace reafab
 {
 
-// Commands 1 to 8 are encoders, 9 to 24 buttons, and 25 to 32 select the FX.
-#define ENCODER_COUNT  8
-#define MAPPABLE_COUNT 24
-#define COMMAND_COUNT  32
+// Commands 1 to 8 are encoders, 9 to 24 buttons, 25 to 32 select the FX, and 33 to 64 are pots in rows of 8. Bindings
+// and scripts use the numbers.
+#define COLUMN_COUNT     8
+#define ENCODER_COUNT    8
+#define FIRST_FX_COMMAND 25
+#define FIRST_POT        33
+#define POT_COUNT        32
+#define COMMAND_COUNT    64
 
 // Of a parameter for which the plugin reports none
 #define DEFAULT_STEP 0.0013123359531164
@@ -51,6 +55,12 @@ typedef std::map<int, ControlTarget> Mapping; // by command
 
 // By a part of the FX name. The longest one that has the command wins.
 extern std::map<std::string, Mapping> controlMap;
+
+// Encoders and pots turn, and the others are buttons.
+bool IsTurned(int command);
+
+// All but the buttons that select the FX
+bool IsMappable(int command);
 
 void MapPlugins();
 

@@ -51,7 +51,7 @@ static void ImGuiFrame()
     ImGui_Text(ctx, ("track " + std::to_string(trackNumber) + ": " + trackName).c_str());
     ImGui_Text(ctx, ("fx: " + selection.fxName).c_str());
 
-    if (!ImGui_BeginTable(ctx, "table1", ENCODER_COUNT + 1))
+    if (!ImGui_BeginTable(ctx, "table1", COLUMN_COUNT + 1))
     {
         return;
     }
@@ -61,17 +61,17 @@ static void ImGuiFrame()
         ImGui_TableNextRow(ctx);
         ImGui_TableSetColumnIndex(ctx, 0);
         ImGui_Text(ctx, rowNames[row]);
-        for (int column = 1; column <= ENCODER_COUNT; column++)
+        for (int column = 1; column <= COLUMN_COUNT; column++)
         {
             ImGui_TableSetColumnIndex(ctx, column);
-            ImGui_Text(ctx, GetTargetText(selection, (row * ENCODER_COUNT) + column).c_str());
+            ImGui_Text(ctx, GetTargetText(selection, (row * COLUMN_COUNT) + column).c_str());
         }
     }
     ImGui_TableNextRow(ctx);
     ImGui_TableSetColumnIndex(ctx, 0);
     ImGui_Text(ctx, "b9-16: ");
     std::vector<int> fxs = GetSupportedFxs(selection.track);
-    for (int column = 1; column <= ENCODER_COUNT; column++)
+    for (int column = 1; column <= COLUMN_COUNT; column++)
     {
         ImGui_TableSetColumnIndex(ctx, column);
         std::string text = "fx" + std::to_string(column);

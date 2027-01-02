@@ -440,7 +440,7 @@ TEST_F(ApiTest, BadArgumentsAreRejected)
 {
     int bands = 4;
     EXPECT_FALSE(Do(0, 1));
-    EXPECT_FALSE(Do(33, 1));
+    EXPECT_FALSE(Do(65, 1));
     EXPECT_FALSE(Do(1, 0));
     EXPECT_FALSE(Do(1, 128));
     EXPECT_FALSE(map(0, "Gain", 1));

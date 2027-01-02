@@ -33,11 +33,21 @@ public:
 std::map<std::string, Mapping> controlMap;
 
 static std::vector<FxBand> fxBands;
-static FoundParameter foundParameters[MAPPABLE_COUNT + 1]; // by command
-static MediaTrack* previousTrack = nullptr;                // only compared
-static int selectedSlot = 0;                               // among the supported FX
+static FoundParameter foundParameters[COMMAND_COUNT + 1]; // by command
+static MediaTrack* previousTrack = nullptr;               // only compared
+static int selectedSlot = 0;                              // among the supported FX
 static bool isChainHidden = false;
 static bool isBusy = false;
+
+bool IsTurned(int command)
+{
+    return (command >= 1 && command <= ENCODER_COUNT) || (command >= FIRST_POT && command < FIRST_POT + POT_COUNT);
+}
+
+bool IsMappable(int command)
+{
+    return command >= 1 && command <= COMMAND_COUNT && (command < FIRST_FX_COMMAND || command >= FIRST_POT);
+}
 
 static bool HasGuid(const GUID& guid, MediaTrack* track, int fx)
 {
@@ -335,9 +345,9 @@ static int GetChange(int val, int relmode)
 static void RunCommand(int command, int change)
 {
     Selection selection;
-    if (command > MAPPABLE_COUNT)
+    if (!IsMappable(command))
     {
-        int slot = command - MAPPABLE_COUNT - 1;
+        int slot = command - FIRST_FX_COMMAND;
         MediaTrack* track = GetSelectedTrack2(nullptr, 0, true);
         if (!track || slot >= (int)GetSupportedFxs(track).size())
         {
@@ -394,7 +404,7 @@ void ProcessCommand(int command, int val, int relmode)
         return;
     }
     isBusy = true;
-    RunCommand(command, command > ENCODER_COUNT ? 1 : GetChange(val, relmode));
+    RunCommand(command, IsTurned(command) ? GetChange(val, relmode) : 1);
     isBusy = false;
 }
 

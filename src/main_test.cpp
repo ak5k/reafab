@@ -6,7 +6,7 @@ TEST(PluginEntryTest, LoadRegistersTheActionsAndTheApi)
 {
     ResetFakeReaper();
     EXPECT_EQ(LoadFakePlugin(), 1);
-    EXPECT_EQ(CountFakeRegistrations("custom_action"), 32);
+    EXPECT_EQ(CountFakeRegistrations("custom_action"), 64);
     EXPECT_EQ(CountFakeRegistrations("hookcommand2"), 1);
     EXPECT_EQ(CountFakeRegistrations("API_Fab_Map"), 1);
     EXPECT_EQ(fakeHost.console, "");
