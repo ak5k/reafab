@@ -1,4 +1,4 @@
-#include "reafab.h"
+#include "state.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -9,17 +9,12 @@
 namespace reafab
 {
 
-static ImGui_Context* ctx = nullptr;
-static int imguiActionId = 0;
-static bool isMonitorRunning = false;
-static bool isWaitingForReaImGui = false;
-
 static void ShowTarget(const Selection& selection, int command)
 {
     const ControlTarget* found = FindControlTarget(selection.fxName, command);
     if (!found)
     {
-        ImGui::Text(ctx, "");
+        ImGui::Text(state->imguiContext, "");
         return;
     }
     int controlType = found->control; // a call into REAPER can remove the mapping
@@ -31,7 +26,7 @@ static void ShowTarget(const Selection& selection, int command)
         int index = FindParameter(selection, command, name);
         if (index == -1)
         {
-            ImGui::Text(ctx, "");
+            ImGui::Text(state->imguiContext, "");
             return;
         }
         TrackFX_GetParamName(selection.track, selection.fx, index, name, sizeof(name));
@@ -54,17 +49,17 @@ static void ShowTarget(const Selection& selection, int command)
     }
     char text[NAME_SIZE + 16] = "";
     snprintf(text, sizeof(text), "%s%s%s", prefix, isReversed ? "-" : "", name);
-    ImGui::Text(ctx, text);
+    ImGui::Text(state->imguiContext, text);
 }
 
 static void ShowRow(const Selection& selection, const char* name, int firstCommand)
 {
-    ImGui::TableNextRow(ctx);
-    ImGui::TableSetColumnIndex(ctx, 0);
-    ImGui::Text(ctx, name);
+    ImGui::TableNextRow(state->imguiContext);
+    ImGui::TableSetColumnIndex(state->imguiContext, 0);
+    ImGui::Text(state->imguiContext, name);
     for (int column = 1; column <= COLUMN_COUNT; column++)
     {
-        ImGui::TableSetColumnIndex(ctx, column);
+        ImGui::TableSetColumnIndex(state->imguiContext, column);
         ShowTarget(selection, firstCommand + column - 1);
     }
 }
@@ -94,11 +89,11 @@ static void ImGuiFrame()
     GetTrackName(selection.track, trackName, sizeof(trackName));
     int trackNumber = GetMediaTrackInfo_Value(selection.track, "IP_TRACKNUMBER");
     snprintf(text, sizeof(text), "track %d: %s", trackNumber, trackName);
-    ImGui::Text(ctx, text);
+    ImGui::Text(state->imguiContext, text);
     snprintf(text, sizeof(text), "fx: %s", selection.fxName);
-    ImGui::Text(ctx, text);
+    ImGui::Text(state->imguiContext, text);
 
-    if (!ImGui::BeginTable(ctx, "table1", COLUMN_COUNT + 1))
+    if (!ImGui::BeginTable(state->imguiContext, "table1", COLUMN_COUNT + 1))
     {
         return;
     }
@@ -107,21 +102,21 @@ static void ImGuiFrame()
     {
         ShowRow(selection, rowNames[row], (row * COLUMN_COUNT) + 1);
     }
-    ImGui::TableNextRow(ctx);
-    ImGui::TableSetColumnIndex(ctx, 0);
-    ImGui::Text(ctx, "b9-16: ");
+    ImGui::TableNextRow(state->imguiContext);
+    ImGui::TableSetColumnIndex(state->imguiContext, 0);
+    ImGui::Text(state->imguiContext, "b9-16: ");
     int fxs[COLUMN_COUNT] = {};
     int count = GetSupportedFxs(selection.track, fxs, COLUMN_COUNT);
     for (int column = 1; column <= COLUMN_COUNT; column++)
     {
-        ImGui::TableSetColumnIndex(ctx, column);
+        ImGui::TableSetColumnIndex(state->imguiContext, column);
         char name[NAME_SIZE] = "";
         if (column <= count)
         {
             GetFxName(selection.track, fxs[column - 1], name, sizeof(name));
         }
         snprintf(text, sizeof(text), "fx%d%s%s", column, column <= count ? ": " : "", name);
-        ImGui::Text(ctx, text);
+        ImGui::Text(state->imguiContext, text);
     }
     if (HasEncoder2(selection))
     {
@@ -130,29 +125,29 @@ static void ImGuiFrame()
         ShowRow(selection, "enc2 17-24: ", FIRST_ENCODER2 + (2 * COLUMN_COUNT));
         ShowRow(selection, "enc2 25-32: ", FIRST_ENCODER2 + (3 * COLUMN_COUNT));
     }
-    ImGui::EndTable(ctx);
+    ImGui::EndTable(state->imguiContext);
 }
 
 // Returns false when the user has closed the window.
 static bool DrawMonitor()
 {
     // ReaImGui drops a context that was not used for a while.
-    if (ctx && !ImGui::ValidatePtr(ctx, "ImGui_Context*"))
+    if (state->imguiContext && !ImGui::ValidatePtr(state->imguiContext, "ImGui_Context*"))
     {
-        ctx = nullptr;
+        state->imguiContext = nullptr;
     }
-    if (!ctx)
+    if (!state->imguiContext)
     {
-        ctx = ImGui::CreateContext("ReaFab");
+        state->imguiContext = ImGui::CreateContext("ReaFab");
     }
 
-    ImGui::SetNextWindowSize(ctx, 1024, 232, ImGui::Cond_FirstUseEver);
+    ImGui::SetNextWindowSize(state->imguiContext, 1024, 232, ImGui::Cond_FirstUseEver);
 
     bool isOpen = true;
-    if (ImGui::Begin(ctx, "ReaFab Monitor", &isOpen))
+    if (ImGui::Begin(state->imguiContext, "ReaFab Monitor", &isOpen))
     {
         ImGuiFrame();
-        ImGui::End(ctx);
+        ImGui::End(state->imguiContext);
     }
     return isOpen;
 }
@@ -178,21 +173,21 @@ static void ImGuiLoop() REALTIME_CHECKED
         return;
     }
     plugin_register("-timer", (void*)ImGuiLoop);
-    ctx = nullptr;
-    isMonitorRunning = false;
+    state->imguiContext = nullptr;
+    state->isMonitorRunning = false;
 }
 
 static bool ImGuiCommandHook(KbdSectionInfo*, int command, int, int, int, HWND) REALTIME_CHECKED
 {
-    if (command != imguiActionId)
+    if (command != state->monitorActionId)
     {
         return false;
     }
-    if (!isMonitorRunning)
+    if (!state->isMonitorRunning)
     {
         plugin_register("timer", (void*)ImGuiLoop);
     }
-    isMonitorRunning = true;
+    state->isMonitorRunning = true;
     return true;
 }
 
@@ -214,8 +209,8 @@ static void RegisterMonitorAction()
         ReportError(error);
         return;
     }
-    imguiActionId = plugin_register("custom_action", &monitorAction);
-    if (imguiActionId == 0)
+    state->monitorActionId = plugin_register("custom_action", &monitorAction);
+    if (state->monitorActionId == 0)
     {
         ShowConsoleMsg("ReaFab Monitor is not available: the action AK5K_REAFAB_MONITOR exists already.\n");
         return;
@@ -226,7 +221,7 @@ static void RegisterMonitorAction()
 static void OnStartupFinished() REALTIME_CHECKED
 {
     plugin_register("-timer", (void*)OnStartupFinished);
-    isWaitingForReaImGui = false;
+    state->isWaitingForReaImGui = false;
     if (HasReaImGui())
     {
         RegisterMonitorAction();
@@ -241,31 +236,31 @@ void RegisterImGui()
         return;
     }
     // REAPER may load ReaImGui after ReaFab. Timers run when all extensions are loaded.
-    isWaitingForReaImGui = true;
+    state->isWaitingForReaImGui = true;
     plugin_register("timer", (void*)OnStartupFinished);
 }
 
 void UnregisterImGui()
 {
-    if (isWaitingForReaImGui)
+    if (!state)
+    {
+        return; // it did not start
+    }
+    if (state->isWaitingForReaImGui)
     {
         plugin_register("-timer", (void*)OnStartupFinished);
-        isWaitingForReaImGui = false;
     }
-    if (imguiActionId == 0)
+    if (state->monitorActionId == 0)
     {
         return;
     }
     // ReaImGui may be unloaded already, so this leaves the context to it.
-    if (isMonitorRunning)
+    if (state->isMonitorRunning)
     {
         plugin_register("-timer", (void*)ImGuiLoop);
     }
     plugin_register("-hookcommand2", (void*)ImGuiCommandHook);
     plugin_register("-custom_action", &monitorAction);
-    ctx = nullptr;
-    isMonitorRunning = false;
-    imguiActionId = 0;
 }
 
 } // namespace reafab

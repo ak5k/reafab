@@ -4,6 +4,8 @@
 
 #include <memory>
 
+class ImGui_Context;
+
 namespace reafab
 {
 
@@ -59,6 +61,12 @@ public:
     int selectedSlot{0};                               // among the supported FX
     bool isChainHidden{false};
     bool isBusy{false};
+
+    // Of the monitor, which needs ReaImGui
+    ImGui_Context* imguiContext{nullptr};
+    int monitorActionId{0}; // 0 when there is no such action
+    bool isMonitorRunning{false};
+    bool isWaitingForReaImGui{false}; // until all extensions are loaded
 };
 
 // Register() makes it, and Unregister() deletes it.
