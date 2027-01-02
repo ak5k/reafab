@@ -59,6 +59,7 @@ static void Dump()
 {
     std::time_t now = std::time(nullptr);
     char name[80] = "";
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): REAPER runs this on the main thread
     std::strftime(name, sizeof(name), "reafab_dump-%Y%m%d-%H%M%S.lua", std::localtime(&now));
 
     // REAPER's paths are UTF-8.
@@ -258,11 +259,11 @@ struct ApiFunction
     {"-API_Fab_" #name,       \
      "-APIdef_Fab_" #name,    \
      "-APIvararg_Fab_" #name, \
-     (void*)name,             \
+     (void*)(name),           \
      (void*)defstring_##name, \
-     (void*)&InvokeReaScriptAPI<&name>}
+     (void*)&InvokeReaScriptAPI<&(name)>}
 
-static const ApiFunction apiFunctions[] = {
+static const ApiFunction API_FUNCTIONS[] = {
     API_FUNCTION(Get),
     API_FUNCTION(Do),
     API_FUNCTION(Map),
@@ -305,7 +306,7 @@ static bool RegisterAction(int command, bool isUnregistering)
     char name[64] = "";
     int index = command - 1;
     snprintf(id, sizeof(id), "AK5K_REAFAB%d", command);
-    snprintf(name, sizeof(name), "ReaFab %s %d", groupNames[index / ENCODER_COUNT], index % ENCODER_COUNT + 1);
+    snprintf(name, sizeof(name), "ReaFab %s %d", groupNames[index / ENCODER_COUNT], (index % ENCODER_COUNT) + 1);
     custom_action_register_t action = {0, id, name, nullptr};
     if (isUnregistering)
     {
@@ -344,7 +345,7 @@ bool Register()
         return false;
     }
     plugin_register("hookcommand2", (void*)OnAction);
-    for (const ApiFunction& api : apiFunctions)
+    for (const ApiFunction& api : API_FUNCTIONS)
     {
         plugin_register(api.functionName + 1, api.function);
         plugin_register(api.definitionName + 1, api.definition);
@@ -361,7 +362,7 @@ void Unregister()
     {
         return;
     }
-    for (const ApiFunction& api : apiFunctions)
+    for (const ApiFunction& api : API_FUNCTIONS)
     {
         plugin_register(api.varargName, api.vararg);
         plugin_register(api.definitionName, api.definition);

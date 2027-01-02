@@ -1,11 +1,13 @@
 #include "testing/fake_reaper.h"
 
 #include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
 #include <locale.h>
 #include <math.h>
 #include <memory>
 #include <stdio.h>
+#include <string>
 #include <string.h>
 
 typedef bool (*DoFunction)(int command, int value);
@@ -32,14 +34,15 @@ struct PublishedFunction
 };
 
 // The ReaScript API as released in v0.3.11. Scripts depend on it: add functions, never change these.
-static const PublishedFunction publishedFunctions[] = {
-    {"Clear","bool",                                                          "const char*","idStringInOptional"                                                                                             },
-    {   "Do", "bool",                                                              "int,int",                       "command,val"},
-    { "Dump", "void",                                                                     "",                                  ""},
-    {  "Get", "bool",                                                        "int,int*,int*",            "command,fxOut,paramOut"},
-    {  "Map",
-     "bool", "const char*,int,const char*,int,int*,double*,double*,double*,double*",
-     "fxId,command,paramId,control,bandsInOptional,stepInOptional,accelInOptional,minvalInOptional,maxvalInOptional"             },
+static const PublishedFunction PUBLISHED_FUNCTIONS[] = {
+    {"Clear", "bool", "const char*", "idStringInOptional"},
+    {"Do", "bool", "int,int", "command,val"},
+    {"Dump", "void", "", ""},
+    {"Get", "bool", "int,int*,int*", "command,fxOut,paramOut"},
+    {
+     "Map", "bool",
+     "const char*,int,const char*,int,int*,double*,double*,double*,double*", "fxId,command,paramId,control,bandsInOptional,stepInOptional,accelInOptional,minvalInOptional,maxvalInOptional",
+     },
 };
 
 class ApiTest : public testing::Test
@@ -66,16 +69,19 @@ protected:
         return Map("My FX", command, parameterId, control, nullptr, nullptr, nullptr, nullptr, nullptr);
     }
 
+    // Named as in ReaScript
+    // NOLINTBEGIN(readability-identifier-naming)
     DoFunction Do = nullptr;
     GetFunction Get = nullptr;
     ClearFunction Clear = nullptr;
     MapFunction Map = nullptr;
+    // NOLINTEND(readability-identifier-naming)
     FakeTrack* track = nullptr;
 };
 
 TEST_F(ApiTest, PublishedFunctionsAreUnchanged)
 {
-    for (const PublishedFunction& published : publishedFunctions)
+    for (const PublishedFunction& published : PUBLISHED_FUNCTIONS)
     {
         SCOPED_TRACE(published.name);
         EXPECT_NE(GetRegisteredApi(published.name), nullptr);
@@ -128,7 +134,7 @@ TEST_F(ApiTest, EncoderMovesAContinuousParameterByTheMappedStep)
         track,
         "My FX",
         {
-            {"Gain", 0.5}
+            {"Gain", 0.5},
     }
     );
     double step = 0.01;
@@ -148,7 +154,7 @@ TEST_F(ApiTest, EncoderUsesTheStepOfASteppedParameter)
         track,
         "My FX",
         {
-            {"Style", 0.5, 0., 1., 0.5, 0.25}
+            {"Style", 0.5, 0., 1., 0.5, 0.25},
     }
     );
     ASSERT_TRUE(map(1, "Style", 1));
@@ -170,7 +176,7 @@ TEST_F(ApiTest, DirectControlSwitchesAToggleParameter)
         track,
         "My FX",
         {
-            {"Bypass", 0., 0., 1., 0.5, 1., true}
+            {"Bypass", 0., 0., 1., 0.5, 1., true},
     }
     );
     ASSERT_TRUE(map(9, "Bypass", 1));
@@ -186,7 +192,7 @@ TEST_F(ApiTest, CycleStartsAgainAfterTheLastValue)
         track,
         "My FX",
         {
-            {"Type", 0.5, 0., 1., 0.5, 0.5}
+            {"Type", 0.5, 0., 1., 0.5, 0.5},
     }
     );
     ASSERT_TRUE(map(17, "Type", 3));
@@ -202,7 +208,7 @@ TEST_F(ApiTest, InvertMirrorsAtTheMiddle)
         track,
         "My FX",
         {
-            {"Gain", 0.75, 0., 1., 0.5}
+            {"Gain", 0.75, 0., 1., 0.5},
     }
     );
     ASSERT_TRUE(map(9, "Gain", 4));
@@ -216,7 +222,7 @@ TEST_F(ApiTest, ForcedToggleUsesTheMappedRange)
         track,
         "My FX",
         {
-            {"State", 0.5}
+            {"State", 0.5},
     }
     );
     double minimum = 0.5;
@@ -269,7 +275,7 @@ TEST_F(ApiTest, NothingHappensWithoutASelectedTrack)
         track,
         "VST: ReaComp (Cockos)",
         {
-            {"Threshold", 0.5}
+            {"Threshold", 0.5},
     }
     );
     int fx = -1;
@@ -309,29 +315,30 @@ TEST_F(ApiTest, DumpWritesOneMappingPerLine)
     double zero = 0.;
     ASSERT_TRUE(Map("My FX", 2, "Say \"Hi\" \\", 1, nullptr, &step, nullptr, &zero, nullptr));
 
+    // NOLINTBEGIN(concurrency-mt-unsafe): nothing else runs here
     bool hasCommaLocale = setlocale(LC_NUMERIC, "fi-FI") || setlocale(LC_NUMERIC, "fi_FI.UTF-8");
     ((void (*)())GetRegisteredApi("Dump"))();
     if (hasCommaLocale)
     {
         setlocale(LC_NUMERIC, "C");
     }
+    // NOLINTEND(concurrency-mt-unsafe)
 
     std::vector<std::string> lines;
     for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder / "Scripts"))
     {
-        FILE* file = fopen(entry.path().string().c_str(), "r");
-        ASSERT_NE(file, nullptr);
-        char line[256] = "";
-        while (fgets(line, sizeof(line), file))
+        std::ifstream file(entry.path());
+        ASSERT_TRUE(file.is_open());
+        std::string line;
+        while (std::getline(file, line))
         {
             lines.push_back(line);
         }
-        fclose(file);
     }
     std::filesystem::remove_all(folder);
     ASSERT_EQ(lines.size(), 2u);
-    EXPECT_EQ(lines[0], "reaper.Fab_Map(\"My FX\", 1, \"Gain\", 1, nil, nil, nil, nil, nil)\n");
-    EXPECT_EQ(lines[1], "reaper.Fab_Map(\"My FX\", 2, \"Say \\\"Hi\\\" \\\\\", 1, nil, 0.25, nil, 0, nil)\n");
+    EXPECT_EQ(lines[0], "reaper.Fab_Map(\"My FX\", 1, \"Gain\", 1, nil, nil, nil, nil, nil)");
+    EXPECT_EQ(lines[1], "reaper.Fab_Map(\"My FX\", 2, \"Say \\\"Hi\\\" \\\\\", 1, nil, 0.25, nil, 0, nil)");
 }
 
 TEST_F(ApiTest, FxCommandsSelectTheFxOfTheOtherCommands)
@@ -464,7 +471,7 @@ TEST_F(ApiTest, ReversedCycleStartsAgainBeforeTheFirstValue)
         track,
         "My FX",
         {
-            {"Type", 0.5, 0., 1., 0.5, 0.5}
+            {"Type", 0.5, 0., 1., 0.5, 0.5},
     }
     );
     ASSERT_TRUE(map(17, "-Type", 3));
@@ -481,7 +488,7 @@ TEST_F(ApiTest, CycleReachesTheLastValueOfA32BitParameter)
         track,
         "My FX",
         {
-            {"Type", (float)(2. / 3.), 0., 1., 0.5, 1. / 3.}
+            {"Type", (float)(2. / 3.), 0., 1., 0.5, 1. / 3.},
     }
     );
     ASSERT_TRUE(map(17, "Type", 3));
@@ -497,7 +504,7 @@ TEST_F(ApiTest, ForcedToggleRecognizesA32BitValue)
         track,
         "My FX",
         {
-            {"Mix", (float)0.3}
+            {"Mix", (float)0.3},
     }
     );
     double minimum = 0.3;
@@ -513,7 +520,7 @@ TEST_F(ApiTest, LimitsOverrideTheDetectedRangeAndCanBeLeftOut)
         track,
         "My FX",
         {
-            {"Gain", 0.5}
+            {"Gain", 0.5},
     }
     );
     double step = 0.25;
@@ -538,7 +545,7 @@ TEST_F(ApiTest, ForcedContinuousControlMovesAToggleParameter)
         track,
         "My FX",
         {
-            {"Blend", 0.5, 0., 1., 0.5, 1., true}
+            {"Blend", 0.5, 0., 1., 0.5, 1., true},
     }
     );
     double step = 0.125;
@@ -579,7 +586,7 @@ TEST_F(ApiTest, NestedCallsFromReaperAreSafe)
         track,
         "My FX",
         {
-            {"Gain", 0.5}
+            {"Gain", 0.5},
     }
     );
     double step = 0.25;

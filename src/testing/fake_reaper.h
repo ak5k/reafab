@@ -19,14 +19,16 @@ struct FakeParameter
     double middle = 0.5;
     double step = 0.; // 0 for a continuous parameter
     bool isToggle = false;
-    std::string shownValue = "";
+    // Clang wants a default where a test leaves it out.
+    std::string shownValue = ""; // NOLINT(readability-redundant-string-init)
 };
 
 struct FakeFx
 {
     GUID guid = {};
     std::string name;
-    std::string userName = ""; // when the user renamed it
+    // When the user renamed it
+    std::string userName = ""; // NOLINT(readability-redundant-string-init): as for shownValue
     std::vector<FakeParameter> parameters;
 };
 

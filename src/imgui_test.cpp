@@ -14,7 +14,7 @@ protected:
         AddFakeFx(AddFakeTrack("Vocals"), "VST3: Pro-Q 3 (FabFilter)", {{"Band 1 Gain"}});
     }
 
-    bool isShown(const char* text)
+    static bool isShown(const char* text)
     {
         const std::vector<std::string>& texts = fakeReaper.monitorTexts;
         return std::find(texts.begin(), texts.end(), text) != texts.end();

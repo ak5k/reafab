@@ -27,7 +27,7 @@ enum ControlType
     CONTROL_TOGGLE,
     CONTROL_RANGE,
     CONTROL_TOGGLE_RANGE,
-    CONTROL_CONTINUOUS
+    CONTROL_CONTINUOUS,
 };
 
 class ControlTarget

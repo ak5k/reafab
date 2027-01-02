@@ -13,7 +13,7 @@ protected:
             AddFakeTrack("Drums"),
             "VST: ReaXcomp (Cockos)",
             {
-                {"1-Ratio", 0.5, 0., 1., 0.5, 0.0625}
+                {"1-Ratio", 0.5, 0., 1., 0.5, 0.0625},
         }
         );
     }
@@ -63,7 +63,7 @@ TEST_F(ActionTest, ProGSetsTheUpwardParametersInUpwardStyle)
             {"A"},
             {"B"},
             {"C"},
-            style
+            style,
     }
     );
     RunFakeAction("AK5K_REAFAB1", 1, 1);

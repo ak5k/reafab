@@ -218,8 +218,6 @@ void MapPlugins()
         i.second.step = i.second.step * 2;
     }
     controlMap[id] = tempMap;
-
-    return;
 }
 
 } // namespace reafab

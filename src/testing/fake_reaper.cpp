@@ -282,11 +282,11 @@ static void* Fakeplugin_getapi(const char* name);
 
 // ReaImGui
 
-static ImGui_Context* const imGuiContext = (ImGui_Context*)&fakeReaper;
+static ImGui_Context* const IM_GUI_CONTEXT = (ImGui_Context*)&fakeReaper;
 
 static void ExpectContext(ImGui_Context* context)
 {
-    EXPECT_EQ(context, imGuiContext);
+    EXPECT_EQ(context, IM_GUI_CONTEXT);
     EXPECT_EQ(fakeReaper.imGuiContextCount, 1);
     EXPECT_TRUE(fakeReaper.isImGuiContextValid);
 }
@@ -304,7 +304,7 @@ static ImGui_Context* FakeImGui_CreateContext(const char*, int*)
 {
     fakeReaper.imGuiContextCount = 1;
     fakeReaper.isImGuiContextValid = true;
-    return imGuiContext;
+    return IM_GUI_CONTEXT;
 }
 
 static void FakeImGui_DestroyContext(ImGui_Context* context)
@@ -315,7 +315,7 @@ static void FakeImGui_DestroyContext(ImGui_Context* context)
 
 static bool FakeImGui_ValidatePtr(void* pointer, const char*)
 {
-    return pointer == imGuiContext && fakeReaper.imGuiContextCount > 0 && fakeReaper.isImGuiContextValid;
+    return pointer == IM_GUI_CONTEXT && fakeReaper.imGuiContextCount > 0 && fakeReaper.isImGuiContextValid;
 }
 
 static void FakeImGui_SetNextWindowSize(ImGui_Context* context, double, double, int*)
@@ -376,7 +376,7 @@ struct FakeFunction
 // The conversion checks the signature against the SDK.
 #define FAKE(name) {#name, (void*)static_cast<decltype(name)>(Fake##name)}
 
-static const FakeFunction functions[] = {
+static const FakeFunction FUNCTIONS[] = {
     FAKE(GetMediaTrackInfo_Value),
     FAKE(GetResourcePath),
     FAKE(GetSelectedTrack2),
@@ -400,7 +400,7 @@ static const FakeFunction functions[] = {
 
 #define FAKE_IMGUI(name) {#name, (void*)Fake##name}
 
-static const FakeFunction imGuiFunctions[] = {
+static const FakeFunction IM_GUI_FUNCTIONS[] = {
     FAKE_IMGUI(ImGui_Begin),
     FAKE_IMGUI(ImGui_BeginTable),
     FAKE_IMGUI(ImGui_Cond_FirstUseEver),
@@ -418,7 +418,7 @@ static const FakeFunction imGuiFunctions[] = {
 
 static void* Fakeplugin_getapi(const char* name)
 {
-    for (const FakeFunction& function : imGuiFunctions)
+    for (const FakeFunction& function : IM_GUI_FUNCTIONS)
     {
         if (fakeReaper.hasImGui && !strcmp(function.name, name))
         {
@@ -435,7 +435,7 @@ void* GetFakeFunction(const char* name)
     {
         return nullptr;
     }
-    for (const FakeFunction& function : functions)
+    for (const FakeFunction& function : FUNCTIONS)
     {
         if (!strcmp(function.name, name))
         {
@@ -448,7 +448,7 @@ void* GetFakeFunction(const char* name)
 std::vector<std::string> GetFakeFunctionNames()
 {
     std::vector<std::string> names;
-    for (const FakeFunction& function : functions)
+    for (const FakeFunction& function : FUNCTIONS)
     {
         names.push_back(function.name);
     }

@@ -17,7 +17,7 @@ static std::string GetTargetText(const Selection& selection, int command)
         return "";
     }
     std::string text = GetParameterName(selection, *target);
-    if (target->paramId.rfind("-", 0) == 0)
+    if (target->paramId.rfind('-', 0) == 0)
     {
         text = "-" + text;
     }
@@ -30,8 +30,9 @@ static std::string GetTargetText(const Selection& selection, int command)
     case CONTROL_TOGGLE:
     case CONTROL_TOGGLE_RANGE:
         return "(toggle)" + text;
+    default:
+        return text;
     }
-    return text;
 }
 
 static void ImGuiFrame()
@@ -61,7 +62,7 @@ static void ImGuiFrame()
         for (int column = 1; column < 9; column++)
         {
             ImGui_TableSetColumnIndex(ctx, column);
-            ImGui_Text(ctx, GetTargetText(selection, row * 8 + column).c_str());
+            ImGui_Text(ctx, GetTargetText(selection, (row * 8) + column).c_str());
         }
     }
     ImGui_TableNextRow(ctx);

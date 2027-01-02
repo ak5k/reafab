@@ -145,7 +145,7 @@ std::string GetParameterName(const Selection& selection, const ControlTarget& ta
         const int* band = FindBand(selection);
         name.replace(placeholder, 2, std::to_string(band ? std::min(*band, target.bands) : 1));
     }
-    if (name.rfind("-", 0) == 0) // reversed direction
+    if (name.rfind('-', 0) == 0) // reversed direction
     {
         name.erase(0, 1);
     }
@@ -232,7 +232,6 @@ static void ControlParameter(const Selection& selection, const ControlTarget& ta
     double step = detectedStep != 0. ? detectedStep : target.step;
     double tolerance = VALUE_TOLERANCE * fabs(maximum - minimum);
 
-    double newValue = value;
     switch (target.control)
     {
     case CONTROL_CONTINUOUS:
@@ -246,8 +245,11 @@ static void ControlParameter(const Selection& selection, const ControlTarget& ta
     case CONTROL_CYCLE:
         isToggle = false;
         break;
+    default:
+        break;
     }
 
+    double newValue = 0.;
     if (target.control == CONTROL_INVERT)
     {
         newValue = middle - (value - middle);
@@ -266,11 +268,11 @@ static void ControlParameter(const Selection& selection, const ControlTarget& ta
     }
     else if (target.control == CONTROL_CYCLE)
     {
-        newValue = value + step * change;
+        newValue = value + (step * change);
     }
     else
     {
-        newValue = value + step * change * (abs(change) > 1 ? target.accel : 1.);
+        newValue = value + (step * change * (abs(change) > 1 ? target.accel : 1.));
     }
 
     newValue = std::min(std::max(newValue, minimum), maximum);
@@ -347,7 +349,7 @@ static void RunCommand(int command, int change)
         return;
     }
     ControlTarget target = *found;
-    if (target.paramId.rfind("-", 0) == 0)
+    if (target.paramId.rfind('-', 0) == 0)
     {
         change = -change;
     }
