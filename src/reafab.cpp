@@ -42,12 +42,13 @@ static bool isBusy = false;
 
 bool IsTurned(int command)
 {
-    return (command >= 1 && command <= ENCODER_COUNT) || (command >= FIRST_POT && command < FIRST_POT + POT_COUNT);
+    return (command >= 1 && command <= ENCODER_COUNT)
+        || (command >= FIRST_GRID_ENCODER && command < FIRST_GRID_ENCODER + GRID_ENCODER_COUNT);
 }
 
 bool IsMappable(int command)
 {
-    return command >= 1 && command <= COMMAND_COUNT && (command < FIRST_FX_COMMAND || command >= FIRST_POT);
+    return command >= 1 && command <= COMMAND_COUNT && (command < FIRST_FX_COMMAND || command >= FIRST_GRID_ENCODER);
 }
 
 static bool HasGuid(const GUID& guid, MediaTrack* track, int fx)
@@ -191,7 +192,7 @@ static std::string GetNameAt(const Selection& selection, int index)
 static int SearchParameter(const Selection& selection, int count, const std::string& name)
 {
     size_t star = name.rfind('*');
-    int position = star != std::string::npos ? atoi(name.c_str() + star + 1) : 0;
+    long position = star != std::string::npos ? strtol(name.c_str() + star + 1, nullptr, 10) : 0;
     int matches = 0;
     int found = -1;
     for (int i = 0; i < count; i++)

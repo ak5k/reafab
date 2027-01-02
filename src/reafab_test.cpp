@@ -83,7 +83,7 @@ TEST_F(ActionTest, ReleasingAButtonIsNoSecondPress)
     EXPECT_EQ(fx->parameters[2].value, 0.75);
 }
 
-class PotTest : public testing::Test
+class GridEncoderTest : public testing::Test
 {
 protected:
     void SetUp() override
@@ -126,7 +126,7 @@ protected:
     GetFunction get = nullptr;
 };
 
-TEST_F(PotTest, PotUnderstandsEveryRelativeMode)
+TEST_F(GridEncoderTest, UnderstandsEveryRelativeMode)
 {
     RunFakeAction("AK5K_REAFAB34", 1, 1);
     EXPECT_EQ(fx->parameters[1].value, 0.5625);
@@ -138,14 +138,14 @@ TEST_F(PotTest, PotUnderstandsEveryRelativeMode)
     EXPECT_EQ(fx->parameters[1].value, 0.5);
 }
 
-TEST_F(PotTest, PotRefusesAbsoluteValues)
+TEST_F(GridEncoderTest, RefusesAbsoluteValues)
 {
     RunFakeAction("AK5K_REAFAB34", 100, 0);
     EXPECT_EQ(fx->parameters[1].value, 0.5);
     EXPECT_EQ(fakeHost.console, "Not MIDI Relative\n");
 }
 
-TEST_F(PotTest, PotDoesNotSelectItsBand)
+TEST_F(GridEncoderTest, DoesNotSelectItsBand)
 {
     int bands = 2;
     ASSERT_TRUE(map("My FX", 1, "Band 00 Gain", 1, &bands, nullptr, nullptr, nullptr, nullptr));
@@ -155,7 +155,7 @@ TEST_F(PotTest, PotDoesNotSelectItsBand)
     EXPECT_EQ(fx->parameters[1].value, 0.5625);
 }
 
-TEST_F(PotTest, CommandsOfPotsAndNotOfFxButtonsCanBeMapped)
+TEST_F(GridEncoderTest, CommandsOfTheGridAndNotOfFxButtonsCanBeMapped)
 {
     for (int command : {33, 64})
     {
@@ -171,7 +171,7 @@ TEST_F(PotTest, CommandsOfPotsAndNotOfFxButtonsCanBeMapped)
     }
 }
 
-TEST_F(PotTest, DoTurnsAPot)
+TEST_F(GridEncoderTest, DoTurnsAGridEncoder)
 {
     typedef bool (*DoFunction)(int command, int value);
     DoFunction turn = (DoFunction)GetRegisteredApi("Do");

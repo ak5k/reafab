@@ -778,7 +778,7 @@ static std::vector<FakeParameter> GetBands(const char* prefix, const char* suffi
     return parameters;
 }
 
-TEST_F(ApiTest, PotsControlTheFirstEightBandsOfAnEq)
+TEST_F(ApiTest, GridControlsTheFirstEightBandsOfAnEq)
 {
     AddFakeFx(track, "VST3: Pro-Q 4 (FabFilter)", GetBands("Band ", " Gain", 24));
     int fx = -1;
@@ -792,7 +792,7 @@ TEST_F(ApiTest, PotsControlTheFirstEightBandsOfAnEq)
     EXPECT_EQ(parameter, 0);
 }
 
-TEST_F(ApiTest, PotsStopAtTheLastBand)
+TEST_F(ApiTest, GridStopsAtTheLastBand)
 {
     AddFakeFx(track, "JS: ReEQ - Parametric Graphic Equalizer", GetBands("Filter", " Gain", 8));
     int fx = -1;
@@ -802,7 +802,7 @@ TEST_F(ApiTest, PotsStopAtTheLastBand)
     EXPECT_FALSE(Get(46, &fx, &parameter));
 }
 
-TEST_F(ApiTest, FirstPotsRepeatTheEncodersOfAnFxWithoutBands)
+TEST_F(ApiTest, FirstGridRowRepeatsTheEncodersOfAnFxWithoutBands)
 {
     AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Ratio"}, {"Threshold"}});
     int fx = -1;

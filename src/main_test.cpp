@@ -8,6 +8,12 @@ TEST(PluginEntryTest, LoadRegistersTheActionsAndTheApi)
     EXPECT_EQ(LoadFakePlugin(), 1);
     EXPECT_EQ(CountFakeRegistrations("custom_action"), 64);
     EXPECT_EQ(CountFakeRegistrations("hookcommand2"), 1);
+    std::string lastName;
+    for (const FakeRegistration& registration : fakeHost.registrations)
+    {
+        lastName = registration.idStr == "AK5K_REAFAB64" ? registration.name : lastName;
+    }
+    EXPECT_EQ(lastName, "ReaFab Grid Encoder 32");
     EXPECT_EQ(CountFakeRegistrations("API_Fab_Map"), 1);
     EXPECT_EQ(fakeHost.console, "");
     UnloadFakePlugin();

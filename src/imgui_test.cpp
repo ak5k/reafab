@@ -125,16 +125,16 @@ TEST_F(MonitorTest, ShowsTheNameOfAParameterFoundByPosition)
     EXPECT_TRUE(isShown("Freq-Low Shelf"));
 }
 
-TEST_F(MonitorTest, ShowsThePotsOfAnFxThatHasThem)
+TEST_F(MonitorTest, ShowsTheGridOfAnFxThatHasOne)
 {
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     RunFakeFrame();
-    EXPECT_TRUE(isShown("pot1-8: "));
-    EXPECT_TRUE(isShown("pot25-32: "));
+    EXPECT_TRUE(isShown("grid1-8: "));
+    EXPECT_TRUE(isShown("grid25-32: "));
     EXPECT_TRUE(isShown("Band 8 Dynamic Range"));
 }
 
-TEST_F(MonitorTest, ShowsNoPotsOfAnFxWithoutThem)
+TEST_F(MonitorTest, ShowsNoGridOfAnFxWithoutOne)
 {
     typedef bool (*MapFunction)(
         const char*,
@@ -153,7 +153,7 @@ TEST_F(MonitorTest, ShowsNoPotsOfAnFxWithoutThem)
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     RunFakeFrame();
     EXPECT_TRUE(isShown("Gain"));
-    EXPECT_FALSE(isShown("pot1-8: "));
+    EXPECT_FALSE(isShown("grid1-8: "));
 }
 
 static void ClearTheMappings()
@@ -207,12 +207,12 @@ TEST(MonitorActionTest, SaysSoWhenTheActionExistsAlready)
     EXPECT_EQ(fakeHost.registrations.size(), 1u);
 }
 
-static void ExpectNoMonitorButPots()
+static void ExpectOnlyTheMonitorIsMissing()
 {
     EXPECT_EQ(LoadFakePlugin(), 1);
     RunFakeFrame();
     EXPECT_EQ(CountFakeRegistrations("timer"), 0);
-    EXPECT_EQ(CountFakeRegistrations("hookcommand2"), 1); // that of the encoders, buttons and pots
+    EXPECT_EQ(CountFakeRegistrations("hookcommand2"), 1); // that of the encoders and buttons
     EXPECT_NE(fakeHost.console.find("ReaImGui"), std::string::npos) << fakeHost.console;
     UnloadFakePlugin();
 }
@@ -222,7 +222,7 @@ TEST(MonitorActionTest, SaysSoWhenReaImGuiLacksTheNewFunctions)
     ResetFakeReaper();
     fakeReaper.hasImGui = true;
     fakeReaper.isImGuiOld = true;
-    ExpectNoMonitorButPots();
+    ExpectOnlyTheMonitorIsMissing();
 }
 
 TEST(MonitorActionTest, SaysSoWhenReaImGuiRefusesTheVersion)
@@ -230,5 +230,5 @@ TEST(MonitorActionTest, SaysSoWhenReaImGuiRefusesTheVersion)
     ResetFakeReaper();
     fakeReaper.hasImGui = true;
     fakeReaper.imGuiError = "version 0.10 is not supported";
-    ExpectNoMonitorButPots();
+    ExpectOnlyTheMonitorIsMissing();
 }

@@ -56,9 +56,9 @@ static void ShowRow(const Selection& selection, const char* name, int firstComma
     }
 }
 
-static bool HasPots(const Selection& selection)
+static bool HasGrid(const Selection& selection)
 {
-    for (int command = FIRST_POT; command < FIRST_POT + POT_COUNT; command++)
+    for (int command = FIRST_GRID_ENCODER; command < FIRST_GRID_ENCODER + GRID_ENCODER_COUNT; command++)
     {
         if (FindControlTarget(selection.fxName, command))
         {
@@ -105,10 +105,10 @@ static void ImGuiFrame()
         }
         ImGui::Text(ctx, text.c_str());
     }
-    static const char* const potRowNames[] = {"pot1-8: ", "pot9-16: ", "pot17-24: ", "pot25-32: "};
-    for (int row = 0; row < 4 && HasPots(selection); row++)
+    static const char* const gridRowNames[] = {"grid1-8: ", "grid9-16: ", "grid17-24: ", "grid25-32: "};
+    for (int row = 0; row < 4 && HasGrid(selection); row++)
     {
-        ShowRow(selection, potRowNames[row], FIRST_POT + (row * COLUMN_COUNT));
+        ShowRow(selection, gridRowNames[row], FIRST_GRID_ENCODER + (row * COLUMN_COUNT));
     }
     ImGui::EndTable(ctx);
 }
