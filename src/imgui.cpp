@@ -44,6 +44,30 @@ static std::string GetTargetText(const Selection& selection, int command)
     }
 }
 
+static void ShowRow(const Selection& selection, const char* name, int firstCommand)
+{
+    ImGui::TableNextRow(ctx);
+    ImGui::TableSetColumnIndex(ctx, 0);
+    ImGui::Text(ctx, name);
+    for (int column = 1; column <= COLUMN_COUNT; column++)
+    {
+        ImGui::TableSetColumnIndex(ctx, column);
+        ImGui::Text(ctx, GetTargetText(selection, firstCommand + column - 1).c_str());
+    }
+}
+
+static bool HasPots(const Selection& selection)
+{
+    for (int command = FIRST_POT; command < FIRST_POT + POT_COUNT; command++)
+    {
+        if (FindControlTarget(selection.fxName, command))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void ImGuiFrame()
 {
     Selection selection;
@@ -65,14 +89,7 @@ static void ImGuiFrame()
     static const char* const rowNames[] = {"enc1-8: ", "encp1-8: ", "b1-8: "};
     for (int row = 0; row < 3; row++)
     {
-        ImGui::TableNextRow(ctx);
-        ImGui::TableSetColumnIndex(ctx, 0);
-        ImGui::Text(ctx, rowNames[row]);
-        for (int column = 1; column <= COLUMN_COUNT; column++)
-        {
-            ImGui::TableSetColumnIndex(ctx, column);
-            ImGui::Text(ctx, GetTargetText(selection, (row * COLUMN_COUNT) + column).c_str());
-        }
+        ShowRow(selection, rowNames[row], (row * COLUMN_COUNT) + 1);
     }
     ImGui::TableNextRow(ctx);
     ImGui::TableSetColumnIndex(ctx, 0);
@@ -87,6 +104,11 @@ static void ImGuiFrame()
             text += ": " + GetFxName(selection.track, fxs[column - 1]);
         }
         ImGui::Text(ctx, text.c_str());
+    }
+    static const char* const potRowNames[] = {"pot1-8: ", "pot9-16: ", "pot17-24: ", "pot25-32: "};
+    for (int row = 0; row < 4 && HasPots(selection); row++)
+    {
+        ShowRow(selection, potRowNames[row], FIRST_POT + (row * COLUMN_COUNT));
     }
     ImGui::EndTable(ctx);
 }
@@ -104,7 +126,7 @@ static bool DrawMonitor()
         ctx = ImGui::CreateContext("ReaFab");
     }
 
-    ImGui::SetNextWindowSize(ctx, 1024, 144, ImGui::Cond_FirstUseEver);
+    ImGui::SetNextWindowSize(ctx, 1024, 232, ImGui::Cond_FirstUseEver);
 
     bool isOpen = true;
     if (ImGui::Begin(ctx, "ReaFab Monitor", &isOpen))

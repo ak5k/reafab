@@ -2,10 +2,11 @@
 
 ## Fabulous REAPER plug-in controller extension
 
-A REAPER extension to emulate digital console type of workflow for setting channelstrip plugin parameters in the context of currently selected track/channel. Registers 32 custom actions which function as kind of API based virtual control surface, or 'dynamic' macro controls. Similar to Quick Controls in Cubase, except allows for e.g. switching EQ bands as 'pages'. 8 endless rotary encoders in MIDI Relative mode and 24 buttons are supported, and in practice required. 8 buttons are reserved for navigating the 'virtual channelstrip'. Built-in support for some [FabFilter](https://www.fabfilter.com)s, the [ReEQ](https://forum.cockos.com/showthread.php?t=213501) and some stock REAPER plugins.
+A REAPER extension to emulate digital console type of workflow for setting channelstrip plugin parameters in the context of currently selected track/channel. Registers 64 custom actions which function as kind of API based virtual control surface, or 'dynamic' macro controls. Similar to Quick Controls in Cubase, except allows for e.g. switching EQ bands as 'pages'. 8 endless rotary encoders in MIDI Relative mode and 24 buttons are supported, and in practice required. 32 more encoders, called pots, are optional. 8 buttons are reserved for navigating the 'virtual channelstrip'. Built-in support for some [FabFilter](https://www.fabfilter.com)s, the [ReEQ](https://forum.cockos.com/showthread.php?t=213501) and some stock REAPER plugins.
 
 - 8 encoders, 24 buttons. MIDI Relative mode for instant pickup without need for parameter feedback or soft pickup, and for wide hardware support. Last 8 buttons function as plugin selectors; "1st, 2nd, 3rd etc supported plugin".
-- Hopefully sensible defaults for some common plugins. ReaFab should be able to deliver OOTB console type EQing experience with ReEQ and FabFilter Pro-Q 3 (with band dynamics too).
+- Hopefully sensible defaults for some common plugins. ReaFab should be able to deliver OOTB console type EQing experience with ReEQ, ReEQ 2 and FabFilter Pro-Q 3 and 4 (with band dynamics too).
+- 32 pots in 4 rows of 8 control the bands 1 to 8 of an EQ at once, with a column for each band. On plugins without bands, the first row repeats the encoders, and the other rows have more parameters. See [32 pots](#32-pots).
 - Operates in the context of currently selected track, automatically assigning controls (ReaFab actions/commands) to detected plugins based on plugin control map support. Detection is based on plugin and parameter names.
 - Can be controlled and configured via ReaScript API.
 - Plug-in support can be extended practically endlessly with ReaScripting. See `scripts` folder for example.
@@ -13,7 +14,7 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 - ReaScript API functions `reaper.Fab_{Do, Dump, Get, Map, Clear}` for giving direct control input, dumping control map into file, getting absolute target plugin index and parameter and creating new and clearing control maps.
 - The first encoder turn or button press after you select another track opens the FX chain window at the controlled FX. An FX button hides the window if it already shows that FX. If you hide that window with a ReaFab FX button, it stays hidden until you show it with one.
 - FX inside containers are not controlled.
-- If [ReaImGui](https://github.com/cfillion/reaimgui) is installed, registers ReaFab Monitor action, which opens up a small monitor window showing current control map for selected plugin on selected track.
+- If [ReaImGui](https://codeberg.org/cfillion/reaimgui) 0.10 or later is installed, registers ReaFab Monitor action, which opens up a small monitor window showing current control map for selected plugin on selected track.
 
 ### Installation and recommendations
 
@@ -25,6 +26,21 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 - Configure REAPER to 'Only allow one FX chain window open at a time, Open track FX window on track change, Only if any FX window is open'. Otherwise screen will get cluttered.
 
 ![image](https://i.imgur.com/bAVdj05.gif)
+
+### 32 pots
+
+Map the pots to the actions ReaFab Pot 1-32, also in Relative mode. In scripts, they are the commands 33-64. On an EQ:
+
+```text
+pot  1-8   frequency of bands 1-8
+pot  9-16  gain
+pot 17-24  Q or bandwidth
+pot 25-32  dynamic range, where the EQ has it
+```
+
+- Pots don't change the selected band, and don't turn on a band that isn't in use. Select the band with the buttons 1 and 2, and press encoder 1 to turn it on. ReaEQ needs no such press.
+- The bands above 8 are only on the encoders.
+- A plugin that only has mappings of your own for the encoders ignores the pots, until you map the commands 33-64, too.
 
 ## Build and test
 

@@ -125,6 +125,37 @@ TEST_F(MonitorTest, ShowsTheNameOfAParameterFoundByPosition)
     EXPECT_TRUE(isShown("Freq-Low Shelf"));
 }
 
+TEST_F(MonitorTest, ShowsThePotsOfAnFxThatHasThem)
+{
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    RunFakeFrame();
+    EXPECT_TRUE(isShown("pot1-8: "));
+    EXPECT_TRUE(isShown("pot25-32: "));
+    EXPECT_TRUE(isShown("Band 8 Dynamic Range"));
+}
+
+TEST_F(MonitorTest, ShowsNoPotsOfAnFxWithoutThem)
+{
+    typedef bool (*MapFunction)(
+        const char*,
+        int,
+        const char*,
+        int,
+        const int*,
+        const double*,
+        const double*,
+        const double*,
+        const double*
+    );
+    MapFunction map = (MapFunction)GetRegisteredApi("Map");
+    ASSERT_TRUE(map("My FX", 1, "Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
+    AddFakeFx(AddFakeTrack("Bass"), "My FX", {{"Gain"}});
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    RunFakeFrame();
+    EXPECT_TRUE(isShown("Gain"));
+    EXPECT_FALSE(isShown("pot1-8: "));
+}
+
 static void ClearTheMappings()
 {
     ((bool (*)(const char*))GetRegisteredApi("Clear"))(nullptr);
