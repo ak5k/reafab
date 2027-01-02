@@ -138,7 +138,7 @@ static void ChangeBand(const Selection& selection, int bandCount, int change)
         fxBands.push_back({*guid, 1});
         band = &fxBands.back().band;
     }
-    *band = std::clamp(*band + change, 1, std::max(1, bandCount));
+    *band = std::min(std::max(*band + change, 1), std::max(1, bandCount));
 }
 
 std::string GetParameterName(const Selection& selection, const ControlTarget& target)
