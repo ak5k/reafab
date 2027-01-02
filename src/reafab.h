@@ -17,6 +17,9 @@ namespace reafab
 #define MAPPABLE_COUNT 24
 #define COMMAND_COUNT  32
 
+// Of a parameter for which the plugin reports none
+#define DEFAULT_STEP 0.0013123359531164
+
 // How a command changes its parameter. Scripts and dumps use the numbers.
 enum ControlType
 {
@@ -36,7 +39,7 @@ public:
     std::string paramId; // starts with "-" when the direction is reversed, and has "00" in place of the band
     int control{0};
     int bands{0};
-    double step{0.0013123359531164};
+    double step{DEFAULT_STEP};
     double accel{1.};
     double minval{0}; // only when hasMinimum, otherwise the parameter's own
     double maxval{0};
