@@ -80,6 +80,9 @@ int FindParameter(const Selection& selection, int command, const std::string& na
 
 void ProcessCommand(int command, int val, int relmode = 1);
 
+// Forgets the selected FX, the bands and everything else that the commands remember.
+void ResetCommands();
+
 // Returns false when another copy of the plugin has the actions. This one then stays idle.
 bool Register();
 void Unregister();

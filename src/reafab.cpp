@@ -10,6 +10,9 @@ namespace reafab
 // Part of the range. Many plugins keep 32-bit numbers, so a value comes back slightly different.
 #define VALUE_TOLERANCE 1e-5
 
+// The index of the parameter in FabFilter Pro-G
+#define PRO_G_STYLE 5
+
 struct FxBand
 {
     GUID fx;
@@ -23,6 +26,8 @@ public:
     GUID fx{};
     std::string name;
     int index{-1};
+    double value{0}; // after the last change, which the plugin may have rounded
+    double cutOff{0};
 };
 
 std::map<std::string, Mapping> controlMap;
@@ -154,7 +159,7 @@ std::string GetParameterName(const Selection& selection, const ControlTarget& ta
     if (selection.fxName.find("Pro-G") != std::string::npos && (name == "Threshold" || name == "Ratio"))
     {
         char style[64] = "";
-        TrackFX_GetFormattedParamValue(selection.track, selection.fx, 5, style, sizeof(style));
+        TrackFX_GetFormattedParamValue(selection.track, selection.fx, PRO_G_STYLE, style, sizeof(style));
         if (!strcmp(style, "Upward"))
         {
             name += " (Upward)";
@@ -190,6 +195,7 @@ int FindParameter(const Selection& selection, int command, const std::string& na
             continue;
         }
         const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
+        found = FoundParameter();
         if (guid)
         {
             found.fx = *guid;
@@ -201,7 +207,8 @@ int FindParameter(const Selection& selection, int command, const std::string& na
     return -1;
 }
 
-static void ControlParameter(const Selection& selection, const ControlTarget& target, int index, int change)
+static void
+ControlParameter(const Selection& selection, const ControlTarget& target, int index, int change, FoundParameter* found)
 {
     double minimum = 0.;
     double maximum = 0.;
@@ -214,6 +221,10 @@ static void ControlParameter(const Selection& selection, const ControlTarget& ta
     if (target.hasMaximum)
     {
         maximum = target.maxval;
+    }
+    if (target.hasMinimum && target.hasMaximum)
+    {
+        middle = (minimum + maximum) / 2.;
     }
 
     double detectedStep = 0.;
@@ -249,6 +260,14 @@ static void ControlParameter(const Selection& selection, const ControlTarget& ta
         break;
     }
 
+    // Some plugins round down to steps of their own. What that cut off counts in the next change in the same direction,
+    // otherwise slow turns would never reach the next step.
+    double start = value;
+    if (value == found->value && (found->cutOff > 0.) == (change > 0))
+    {
+        start += found->cutOff;
+    }
+
     double newValue = 0.;
     if (target.control == CONTROL_INVERT)
     {
@@ -268,15 +287,17 @@ static void ControlParameter(const Selection& selection, const ControlTarget& ta
     }
     else if (target.control == CONTROL_CYCLE)
     {
-        newValue = value + (step * change);
+        newValue = start + (step * change);
     }
     else
     {
-        newValue = value + (step * change * (abs(change) > 1 ? target.accel : 1.));
+        newValue = start + (step * change * (abs(change) > 1 ? target.accel : 1.));
     }
 
     newValue = std::min(std::max(newValue, minimum), maximum);
     TrackFX_SetParam(selection.track, selection.fx, index, newValue);
+    found->value = TrackFX_GetParamEx(selection.track, selection.fx, index, &minimum, &maximum, &middle);
+    found->cutOff = newValue - found->value;
 }
 
 static void ShowFxChain(const Selection& selection)
@@ -323,6 +344,7 @@ static void RunCommand(int command, int change)
             return;
         }
         selectedSlot = slot;
+        previousTrack = track;
         if (GetSelection(&selection))
         {
             ShowFxChain(selection);
@@ -361,7 +383,7 @@ static void RunCommand(int command, int change)
     int index = FindParameter(selection, command, GetParameterName(selection, target));
     if (index != -1)
     {
-        ControlParameter(selection, target, index, change);
+        ControlParameter(selection, target, index, change, &foundParameters[command]);
     }
 }
 
@@ -374,5 +396,17 @@ void ProcessCommand(int command, int val, int relmode)
     isBusy = true;
     RunCommand(command, command > ENCODER_COUNT ? 1 : GetChange(val, relmode));
     isBusy = false;
+}
+
+void ResetCommands()
+{
+    fxBands.clear();
+    for (FoundParameter& found : foundParameters)
+    {
+        found = FoundParameter();
+    }
+    previousTrack = nullptr;
+    selectedSlot = 0;
+    isChainHidden = false;
 }
 } // namespace reafab

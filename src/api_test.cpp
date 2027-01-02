@@ -170,6 +170,27 @@ TEST_F(ApiTest, EncoderUsesTheStepOfASteppedParameter)
     EXPECT_EQ(fx->parameters[0].value, 1.);
 }
 
+TEST_F(ApiTest, SlowTurnsReachTheNextValueOfAPluginThatRoundsDown)
+{
+    FakeParameter attack = {"Attack", 0.5};
+    attack.resolution = 0.125;
+    FakeFx* fx = AddFakeFx(track, "My FX", {attack});
+    double step = 0.0625;
+    ASSERT_TRUE(Map("My FX", 1, "Attack", 1, nullptr, &step, nullptr, nullptr, nullptr));
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_EQ(fx->parameters[0].value, 0.5);
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_EQ(fx->parameters[0].value, 0.625);
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_TRUE(Do(1, 127)); // the other direction starts from the value that the plugin shows
+    EXPECT_EQ(fx->parameters[0].value, 0.5);
+
+    EXPECT_TRUE(Do(1, 1));
+    fx->parameters[0].value = 0.25; // the user moves it in the plugin
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_EQ(fx->parameters[0].value, 0.25);
+}
+
 TEST_F(ApiTest, DirectControlSwitchesAToggleParameter)
 {
     FakeFx* fx = AddFakeFx(
@@ -214,6 +235,24 @@ TEST_F(ApiTest, InvertMirrorsAtTheMiddle)
     ASSERT_TRUE(map(9, "Gain", 4));
     EXPECT_TRUE(Do(9, 127));
     EXPECT_EQ(fx->parameters[0].value, 0.25);
+}
+
+TEST_F(ApiTest, InvertMirrorsAtTheMiddleOfTheMappedRange)
+{
+    FakeFx* fx = AddFakeFx(
+        track,
+        "My FX",
+        {
+            {"Knee", 0.125, 0., 2., 1.},
+    }
+    );
+    double minimum = 0.;
+    double maximum = 0.5;
+    ASSERT_TRUE(Map("My FX", 9, "Knee", 4, nullptr, nullptr, nullptr, &minimum, &maximum));
+    EXPECT_TRUE(Do(9, 127));
+    EXPECT_EQ(fx->parameters[0].value, 0.375);
+    EXPECT_TRUE(Do(9, 127));
+    EXPECT_EQ(fx->parameters[0].value, 0.125);
 }
 
 TEST_F(ApiTest, ForcedToggleUsesTheMappedRange)
@@ -357,6 +396,16 @@ TEST_F(ApiTest, FxCommandsSelectTheFxOfTheOtherCommands)
     EXPECT_EQ(track->shownFx, 0);
 }
 
+TEST_F(ApiTest, FxButtonIsTheFirstPressAfterATrackChange)
+{
+    AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}});
+    EXPECT_TRUE(Do(25, 127));
+    EXPECT_EQ(track->shownFx, 0);
+    track->shownFx = -1; // the user closes the window
+    EXPECT_TRUE(Do(1, 1));
+    EXPECT_EQ(track->shownFx, -1);
+}
+
 TEST_F(ApiTest, ClearRemovesOneOrAllMappings)
 {
     AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}});
@@ -385,6 +434,9 @@ TEST_F(ApiTest, BadArgumentsAreRejected)
     EXPECT_FALSE(map(1, "Gain", 9));
     EXPECT_FALSE(Map(nullptr, 1, "Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
     EXPECT_FALSE(Map("My FX", 1, "Gain", 1, &bands, nullptr, nullptr, nullptr, nullptr)); // no 00
+    bands = 0;
+    EXPECT_FALSE(Map("My FX", 1, "00 Gain", 1, &bands, nullptr, nullptr, nullptr, nullptr));
+    EXPECT_FALSE(Map("My FX", 18, "band", 2, &bands, nullptr, nullptr, nullptr, nullptr));
 }
 
 TEST_F(ApiTest, BandSelectorNeedsNoPlaceholder)
@@ -423,6 +475,21 @@ TEST_F(ApiTest, RenamedFxIsStillFound)
     int fx = -1;
     int parameter = -1;
     EXPECT_TRUE(Get(1, &fx, &parameter));
+}
+
+TEST_F(ApiTest, ReloadedPluginStartsAgainWithTheFirstFxAndBand)
+{
+    AddFakeFx(track, "VST: ReaXcomp (Cockos)", {{"1-Ratio"}, {"2-Ratio"}});
+    AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Ratio"}});
+    EXPECT_TRUE(Do(18, 127));
+    EXPECT_TRUE(Do(26, 127));
+    UnloadFakePlugin();
+    ASSERT_EQ(LoadFakePlugin(), 1);
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(2, &fx, &parameter));
+    EXPECT_EQ(fx, 0);
+    EXPECT_EQ(parameter, 0);
 }
 
 TEST_F(ApiTest, FxButtonWithoutAnFxChangesNothing)

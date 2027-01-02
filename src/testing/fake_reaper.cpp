@@ -1,6 +1,6 @@
 #include "fake_reaper.h"
 
-#include <algorithm>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -188,7 +188,8 @@ static bool FakeTrackFX_SetParam(MediaTrack* track, int fxIndex, int index, doub
     }
     EXPECT_GE(value, parameter->minimum);
     EXPECT_LE(value, parameter->maximum);
-    parameter->value = value;
+    parameter->value =
+        parameter->resolution > 0. ? floor(value / parameter->resolution) * parameter->resolution : value;
     if (fakeReaper.onFxChange)
     {
         fakeReaper.onFxChange();

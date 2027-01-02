@@ -18,6 +18,7 @@ struct FakeParameter
     bool isToggle = false;
     // Clang wants a default where a test leaves it out.
     std::string shownValue = ""; // NOLINT(readability-redundant-string-init)
+    double resolution = 0.;      // the plugin rounds down to multiples of it, unless it is 0
 };
 
 struct FakeFx
@@ -41,6 +42,7 @@ struct FakeTrack
 // - TrackFX_GetParameterStepSizes() returns false and sets nothing for a continuous parameter.
 // REAPER 7.86 was measured to do this:
 // - TrackFX_SetParam() keeps a value outside of the range of the parameter, so the fake refuses it.
+// - ReaXcomp rounds its times down to whole milliseconds, and TrackFX_GetParamEx() returns the rounded value.
 // - TrackFX_GetFXName() returns the user's name for a renamed FX, and the value "original_name" its own one.
 // - A mapped MIDI CC runs an action with its value, also with 0 when a button is released. A key and a script run it
 //   with 63.

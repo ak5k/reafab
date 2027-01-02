@@ -187,6 +187,11 @@ Map(const char* fxId,
         return false;
     }
 
+    if (bandsInOptional && *bandsInOptional < 1)
+    {
+        return false;
+    }
+
     ControlTarget target;
     target.paramId = paramId;
     target.control = control;
@@ -352,6 +357,7 @@ bool Register()
         plugin_register(api.varargName + 1, api.vararg);
     }
     MapPlugins();
+    ResetCommands();
     isRegistered = true;
     return true;
 }
