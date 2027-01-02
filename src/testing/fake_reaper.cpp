@@ -255,12 +255,6 @@ static ImGui_Context* FakeImGui_CreateContext(const char*, int*)
     return IM_GUI_CONTEXT;
 }
 
-static void FakeImGui_DestroyContext(ImGui_Context* context)
-{
-    ExpectContext(context);
-    fakeReaper.imGuiContextCount--;
-}
-
 static bool FakeImGui_ValidatePtr(void* pointer, const char*)
 {
     return pointer == IM_GUI_CONTEXT && fakeReaper.imGuiContextCount > 0 && fakeReaper.isImGuiContextValid;
@@ -315,6 +309,13 @@ static bool FakeImGui_TableSetColumnIndex(ImGui_Context* context, int)
     return true;
 }
 
+// The build also imports this one, since a function of ReaImGui has the same name.
+static bool FakeValidatePtr(void*, const char*)
+{
+    ADD_FAILURE() << "ReaFab doesn't use ValidatePtr() of REAPER.";
+    return false;
+}
+
 static const std::vector<FakeFunction> FUNCTIONS = {
     FAKE(GetMediaTrackInfo_Value),
     FAKE(GetResourcePath),
@@ -332,17 +333,18 @@ static const std::vector<FakeFunction> FUNCTIONS = {
     FAKE(TrackFX_GetParameterStepSizes),
     FAKE(TrackFX_SetParam),
     FAKE(TrackFX_Show),
+    FAKE(ValidatePtr),
     FAKE(plugin_getapi),
 };
 
 #define FAKE_IMGUI(name) {#name, (void*)Fake##name}
+#define IM_GUI_PREFIX    "ImGui_"
 
 static const FakeFunction IM_GUI_FUNCTIONS[] = {
     FAKE_IMGUI(ImGui_Begin),
     FAKE_IMGUI(ImGui_BeginTable),
     FAKE_IMGUI(ImGui_Cond_FirstUseEver),
     FAKE_IMGUI(ImGui_CreateContext),
-    FAKE_IMGUI(ImGui_DestroyContext),
     FAKE_IMGUI(ImGui_End),
     FAKE_IMGUI(ImGui_EndTable),
     FAKE_IMGUI(ImGui_GetVersion),
@@ -353,17 +355,43 @@ static const FakeFunction IM_GUI_FUNCTIONS[] = {
     FAKE_IMGUI(ImGui_ValidatePtr),
 };
 
-static void* Fakeplugin_getapi(const char* name)
+static void* FindImGuiFunction(const std::string& name)
 {
     for (const FakeFunction& function : IM_GUI_FUNCTIONS)
     {
-        if (fakeReaper.hasImGui && !strcmp(function.name, name))
+        if (name == function.name)
         {
-            return !fakeReaper.hasImGuiDestroyContext && !strcmp(name, "ImGui_DestroyContext") ? nullptr
-                                                                                               : function.pointer;
+            return function.pointer;
         }
     }
-    return GetFakeFunction(name);
+    return nullptr;
+}
+
+static void* FakeImGui__getapi(const char*, const char* name)
+{
+    return FindImGuiFunction(std::string(IM_GUI_PREFIX) + name);
+}
+
+static const char* FakeImGui__geterr()
+{
+    static std::string error;
+    error = fakeReaper.imGuiError;
+    fakeReaper.imGuiError.clear();
+    return error.empty() ? nullptr : error.c_str();
+}
+
+static void* Fakeplugin_getapi(const char* name)
+{
+    if (fakeReaper.hasImGui && !fakeReaper.isImGuiOld && !strcmp(name, "ImGui__getapi"))
+    {
+        return (void*)FakeImGui__getapi;
+    }
+    if (fakeReaper.hasImGui && !fakeReaper.isImGuiOld && !strcmp(name, "ImGui__geterr"))
+    {
+        return (void*)FakeImGui__geterr;
+    }
+    void* function = fakeReaper.hasImGui ? FindImGuiFunction(name) : nullptr;
+    return function ? function : GetFakeFunction(name);
 }
 
 void ResetFakeReaper()

@@ -57,8 +57,9 @@ struct FakeReaper
     // ReaImGui. The plugin keeps the addresses of its functions, so a test without ReaImGui needs its own process, as
     // CTest gives it.
     bool hasImGui = false;
-    bool hasImGuiDestroyContext = true; // only before ReaImGui 0.9
-    bool isImGuiContextValid = true;    // false after ReaImGui dropped an unused context
+    bool isImGuiOld = false;         // before 0.9, when it got the function that gives the others
+    std::string imGuiError;          // what its next call reports, once
+    bool isImGuiContextValid = true; // false after ReaImGui dropped an unused context
     int imGuiContextCount = 0;
     bool isMonitorOpen = true; // false after the user closes the window
     int openWindowCount = 0;   // windows and tables that still need their End call

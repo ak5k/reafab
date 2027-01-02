@@ -45,7 +45,6 @@ TEST_F(MonitorTest, ClosingTheWindowStopsTheTimer)
     fakeReaper.isMonitorOpen = false;
     RunFakeFrame();
     EXPECT_EQ(CountFakeRegistrations("timer"), 0);
-    EXPECT_EQ(fakeReaper.imGuiContextCount, 0);
 }
 
 TEST_F(MonitorTest, StartingItTwiceBeforeItOpensRegistersOneTimer)
@@ -76,13 +75,16 @@ TEST_F(MonitorTest, ShowingAnFxDoesNotChangeItsBand)
     EXPECT_EQ(parameter, 0);
 }
 
-TEST_F(MonitorTest, ClosesWithoutTheFunctionThatNewReaImGuiLacks)
+TEST_F(MonitorTest, AnErrorClosesItAndItCanBeOpenedAgain)
 {
-    fakeReaper.hasImGuiDestroyContext = false;
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
-    fakeReaper.isMonitorOpen = false;
+    fakeReaper.imGuiError = "something is wrong";
     RunFakeFrame();
     EXPECT_EQ(CountFakeRegistrations("timer"), 0);
+    EXPECT_NE(fakeHost.console.find("something is wrong"), std::string::npos) << fakeHost.console;
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    RunFakeFrame();
+    EXPECT_TRUE(isShown("Band 1 Gain"));
 }
 
 TEST_F(MonitorTest, ReplacesAContextThatReaImGuiDropped)
@@ -172,4 +174,30 @@ TEST(MonitorActionTest, SaysSoWhenTheActionExistsAlready)
     EXPECT_NE(fakeHost.console.find("AK5K_REAFAB_MONITOR"), std::string::npos) << fakeHost.console;
     UnloadFakePlugin();
     EXPECT_EQ(fakeHost.registrations.size(), 1u);
+}
+
+static void ExpectNoMonitorButPots()
+{
+    EXPECT_EQ(LoadFakePlugin(), 1);
+    RunFakeFrame();
+    EXPECT_EQ(CountFakeRegistrations("timer"), 0);
+    EXPECT_EQ(CountFakeRegistrations("hookcommand2"), 1); // that of the encoders, buttons and pots
+    EXPECT_NE(fakeHost.console.find("ReaImGui"), std::string::npos) << fakeHost.console;
+    UnloadFakePlugin();
+}
+
+TEST(MonitorActionTest, SaysSoWhenReaImGuiLacksTheNewFunctions)
+{
+    ResetFakeReaper();
+    fakeReaper.hasImGui = true;
+    fakeReaper.isImGuiOld = true;
+    ExpectNoMonitorButPots();
+}
+
+TEST(MonitorActionTest, SaysSoWhenReaImGuiRefusesTheVersion)
+{
+    ResetFakeReaper();
+    fakeReaper.hasImGui = true;
+    fakeReaper.imGuiError = "version 0.10 is not supported";
+    ExpectNoMonitorButPots();
 }

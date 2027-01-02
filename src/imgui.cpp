@@ -55,73 +55,87 @@ static void ImGuiFrame()
     char trackName[512] = "";
     GetTrackName(selection.track, trackName, sizeof(trackName));
     int trackNumber = GetMediaTrackInfo_Value(selection.track, "IP_TRACKNUMBER");
-    ImGui_Text(ctx, ("track " + std::to_string(trackNumber) + ": " + trackName).c_str());
-    ImGui_Text(ctx, ("fx: " + selection.fxName).c_str());
+    ImGui::Text(ctx, ("track " + std::to_string(trackNumber) + ": " + trackName).c_str());
+    ImGui::Text(ctx, ("fx: " + selection.fxName).c_str());
 
-    if (!ImGui_BeginTable(ctx, "table1", COLUMN_COUNT + 1))
+    if (!ImGui::BeginTable(ctx, "table1", COLUMN_COUNT + 1))
     {
         return;
     }
     static const char* const rowNames[] = {"enc1-8: ", "encp1-8: ", "b1-8: "};
     for (int row = 0; row < 3; row++)
     {
-        ImGui_TableNextRow(ctx);
-        ImGui_TableSetColumnIndex(ctx, 0);
-        ImGui_Text(ctx, rowNames[row]);
+        ImGui::TableNextRow(ctx);
+        ImGui::TableSetColumnIndex(ctx, 0);
+        ImGui::Text(ctx, rowNames[row]);
         for (int column = 1; column <= COLUMN_COUNT; column++)
         {
-            ImGui_TableSetColumnIndex(ctx, column);
-            ImGui_Text(ctx, GetTargetText(selection, (row * COLUMN_COUNT) + column).c_str());
+            ImGui::TableSetColumnIndex(ctx, column);
+            ImGui::Text(ctx, GetTargetText(selection, (row * COLUMN_COUNT) + column).c_str());
         }
     }
-    ImGui_TableNextRow(ctx);
-    ImGui_TableSetColumnIndex(ctx, 0);
-    ImGui_Text(ctx, "b9-16: ");
+    ImGui::TableNextRow(ctx);
+    ImGui::TableSetColumnIndex(ctx, 0);
+    ImGui::Text(ctx, "b9-16: ");
     std::vector<int> fxs = GetSupportedFxs(selection.track);
     for (int column = 1; column <= COLUMN_COUNT; column++)
     {
-        ImGui_TableSetColumnIndex(ctx, column);
+        ImGui::TableSetColumnIndex(ctx, column);
         std::string text = "fx" + std::to_string(column);
         if (column <= (int)fxs.size())
         {
             text += ": " + GetFxName(selection.track, fxs[column - 1]);
         }
-        ImGui_Text(ctx, text.c_str());
+        ImGui::Text(ctx, text.c_str());
     }
-    ImGui_EndTable(ctx);
+    ImGui::EndTable(ctx);
 }
 
-static void ImGuiLoop()
+// Returns false when the user has closed the window.
+static bool DrawMonitor()
 {
     // ReaImGui drops a context that was not used for a while.
-    if (ctx && !ImGui_ValidatePtr(ctx, "ImGui_Context*"))
+    if (ctx && !ImGui::ValidatePtr(ctx, "ImGui_Context*"))
     {
         ctx = nullptr;
     }
     if (!ctx)
     {
-        ctx = ImGui_CreateContext("ReaFab");
+        ctx = ImGui::CreateContext("ReaFab");
     }
 
-    int cond = ImGui_Cond_FirstUseEver;
-    ImGui_SetNextWindowSize(ctx, 1024, 144, &cond);
+    ImGui::SetNextWindowSize(ctx, 1024, 144, ImGui::Cond_FirstUseEver);
 
-    bool open = true;
-    if (ImGui_Begin(ctx, "ReaFab Monitor", &open))
+    bool isOpen = true;
+    if (ImGui::Begin(ctx, "ReaFab Monitor", &isOpen))
     {
         ImGuiFrame();
-        ImGui_End(ctx);
+        ImGui::End(ctx);
     }
-    if (open)
+    return isOpen;
+}
+
+static void ReportError(const ImGui_Error& error)
+{
+    ShowConsoleMsg((std::string("ReaFab Monitor is not available. ReaImGui says: ") + error.what() + "\n").c_str());
+}
+
+static void ImGuiLoop()
+{
+    bool isOpen = false;
+    try // REAPER can't catch the exceptions of ReaImGui's header
+    {
+        isOpen = DrawMonitor();
+    }
+    catch (const ImGui_Error& error)
+    {
+        ReportError(error);
+    }
+    if (isOpen)
     {
         return;
     }
-
     plugin_register("-timer", (void*)ImGuiLoop);
-    if (ImGui_DestroyContext) // not since ReaImGui 0.9, which does it by itself
-    {
-        ImGui_DestroyContext(ctx);
-    }
     ctx = nullptr;
     isMonitorRunning = false;
 }
@@ -142,8 +156,22 @@ static bool ImGuiCommandHook(KbdSectionInfo*, int command, int, int, int, HWND)
 
 static custom_action_register_t monitorAction = {0, "AK5K_REAFAB_MONITOR", "ReaFab Monitor", nullptr};
 
+static bool HasReaImGui()
+{
+    return plugin_getapi("ImGui_GetVersion") != nullptr; // which every version has
+}
+
 static void RegisterMonitorAction()
 {
+    try
+    {
+        ImGui::init(plugin_getapi);
+    }
+    catch (const ImGui_Error& error)
+    {
+        ReportError(error);
+        return;
+    }
     imguiActionId = plugin_register("custom_action", &monitorAction);
     if (imguiActionId == 0)
     {
@@ -157,7 +185,7 @@ static void OnStartupFinished()
 {
     plugin_register("-timer", (void*)OnStartupFinished);
     isWaitingForReaImGui = false;
-    if (ImGui_GetVersion) // otherwise ReaImGui is not installed
+    if (HasReaImGui())
     {
         RegisterMonitorAction();
     }
@@ -165,7 +193,7 @@ static void OnStartupFinished()
 
 void RegisterImGui()
 {
-    if (ImGui_GetVersion)
+    if (HasReaImGui())
     {
         RegisterMonitorAction();
         return;
