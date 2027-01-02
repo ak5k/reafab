@@ -421,6 +421,41 @@ TEST_F(ApiTest, ClearRemovesOneOrAllMappings)
     EXPECT_FALSE(Get(1, &fx, &parameter));
 }
 
+TEST_F(ApiTest, AClearedFxHasOnlyItsNewMappings)
+{
+    AddFakeFx(track, "My FX", {{"Gain"}, {"Mix"}});
+    ASSERT_TRUE(map(1, "Gain", 1));
+    ASSERT_TRUE(map(2, "Mix", 1));
+    ASSERT_TRUE(Clear("My FX"));
+    ASSERT_TRUE(map(1, "Mix", 1));
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    EXPECT_EQ(parameter, 1);
+    EXPECT_FALSE(Get(2, &fx, &parameter));
+}
+
+// More than the plugin reserves memory for
+TEST_F(ApiTest, ScriptsCanMapAnyNumberOfFx)
+{
+    const int count = 200;
+    for (int i = 0; i < count; i++)
+    {
+        ALLOW_BLOCKING_HERE(); // the list has to grow
+        ASSERT_TRUE(
+            Map(("FX " + std::to_string(i) + ".").c_str(), 1, "Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr)
+        );
+    }
+    FakeFx* fx = AddFakeFx(track, "", {{"Gain"}});
+    for (int i = 0; i < count; i++)
+    {
+        fx->name = "FX " + std::to_string(i) + ".";
+        int index = -1;
+        int parameter = -1;
+        EXPECT_TRUE(Get(1, &index, &parameter)) << fx->name;
+    }
+}
+
 TEST_F(ApiTest, BadArgumentsAreRejected)
 {
     int bands = 4;

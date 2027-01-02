@@ -12,8 +12,14 @@
 
 #define MAX_NUMBER 1e10 // either sign, for the numbers that scripts pass; larger than any value of a parameter
 
+// For about 100 characters for each mapping. The dump grows when it is not enough.
+#define RESERVED_DUMP_SIZE (512 * 1024)
+
 namespace reafab
 {
+
+static const ControlTarget DEFAULT_TARGET;
+static std::string dumpText; // Register() reserves it
 
 static bool Do(int command, int val) REALTIME_CHECKED
 {
@@ -25,44 +31,54 @@ static bool Do(int command, int val) REALTIME_CHECKED
     return true;
 }
 
-// Reserved for the dump, with about 100 characters for each mapping
-#define RESERVED_DUMP_SIZE (512 * 1024)
-#define RESERVED_PATH_SIZE 4096
-
-static std::string dumpText;
-static std::string dumpPath;
-
-static void AppendLuaText(const std::string& text)
+static void AppendSeparator(std::string* text)
 {
-    dumpText += '"';
-    for (int i = 0; i < (int)text.size(); i++)
+    if (text->back() != '(')
     {
-        if (text[i] == '"' || text[i] == '\\')
-        {
-            dumpText += '\\';
-        }
-        dumpText += text[i];
+        *text += ", ";
     }
-    dumpText += '"';
+}
+
+static void AppendLuaText(std::string* text, const std::string& argument)
+{
+    AppendSeparator(text);
+    *text += '"';
+    for (int i = 0; i < (int)argument.size(); i++)
+    {
+        if (argument[i] == '"' || argument[i] == '\\')
+        {
+            *text += '\\';
+        }
+        *text += argument[i];
+    }
+    *text += '"';
 }
 
 // Lua needs a dot in numbers, whatever the decimal separator of the system is.
-static void AppendLuaNumber(double value, bool isGiven)
+static void AppendLuaNumber(std::string* text, double argument)
 {
-    char text[32] = "nil";
-    if (isGiven)
+    char number[32] = "";
+    snprintf(number, sizeof(number), "%.15g", argument);
+    for (int i = 0; number[i]; i++)
     {
-        snprintf(text, sizeof(text), "%.15g", value);
-    }
-    for (int i = 0; text[i]; i++)
-    {
-        if (text[i] == ',')
+        if (number[i] == ',')
         {
-            text[i] = '.';
+            number[i] = '.';
         }
     }
-    dumpText += ", ";
-    dumpText += text;
+    AppendSeparator(text);
+    *text += number;
+}
+
+static void AppendLuaOption(std::string* text, double argument, bool isGiven)
+{
+    if (isGiven)
+    {
+        AppendLuaNumber(text, argument);
+        return;
+    }
+    AppendSeparator(text);
+    *text += "nil";
 }
 
 static bool WriteDump()
@@ -72,10 +88,8 @@ static bool WriteDump()
     char name[80] = "";
     // NOLINTNEXTLINE(concurrency-mt-unsafe): REAPER runs this on the main thread
     strftime(name, sizeof(name), "reafab_dump-%Y%m%d-%H%M%S.lua", localtime(&now));
-    dumpPath = GetResourcePath(); // in UTF-8
-    dumpPath += "/Scripts/";
-    dumpPath += name;
-    FILE* file = fopenUTF8(dumpPath.c_str(), "w");
+    std::string path = std::string(GetResourcePath()) + "/Scripts/" + name; // in UTF-8
+    FILE* file = fopenUTF8(path.c_str(), "w");
     bool isWritten = file && fputs(dumpText.c_str(), file) >= 0;
     if (file && fclose(file) != 0) // writes what is still in the buffer
     {
@@ -86,7 +100,6 @@ static bool WriteDump()
 
 static void Dump() REALTIME_CHECKED
 {
-    static const ControlTarget defaults;
     dumpText.clear();
     for (int i = 0; i < fxMappingCount; i++)
     {
@@ -98,16 +111,15 @@ static void Dump() REALTIME_CHECKED
                 continue;
             }
             dumpText += "reaper.Fab_Map(";
-            AppendLuaText(fxMappings[i].fxName);
-            AppendLuaNumber(command, true);
-            dumpText += ", ";
-            AppendLuaText(target.paramId);
-            AppendLuaNumber(target.control, true);
-            AppendLuaNumber(target.bands, target.bands != defaults.bands);
-            AppendLuaNumber(target.step, target.step != defaults.step);
-            AppendLuaNumber(target.accel, target.accel != defaults.accel);
-            AppendLuaNumber(target.minval, target.hasMinimum);
-            AppendLuaNumber(target.maxval, target.hasMaximum);
+            AppendLuaText(&dumpText, fxMappings[i].fxName);
+            AppendLuaNumber(&dumpText, command);
+            AppendLuaText(&dumpText, target.paramId);
+            AppendLuaNumber(&dumpText, target.control);
+            AppendLuaOption(&dumpText, target.bands, target.bands != DEFAULT_TARGET.bands);
+            AppendLuaOption(&dumpText, target.step, target.step != DEFAULT_TARGET.step);
+            AppendLuaOption(&dumpText, target.accel, target.accel != DEFAULT_TARGET.accel);
+            AppendLuaOption(&dumpText, target.minval, target.hasMinimum);
+            AppendLuaOption(&dumpText, target.maxval, target.hasMaximum);
             dumpText += ")\n";
         }
     }
@@ -174,7 +186,7 @@ static bool Clear(const char* idStringInOptional) REALTIME_CHECKED
     {
         return RemoveMapping(idStringInOptional);
     }
-    fxMappingCount = 0;
+    ClearMappings();
     return true;
 }
 
@@ -226,9 +238,8 @@ Map(const char* fxId,
         return false;
     }
 
-    static const ControlTarget defaults;
     ControlTarget* target = AddControlTarget(fxId, command);
-    *target = defaults; // keeps the memory of its text
+    *target = DEFAULT_TARGET; // keeps the memory of its text
     target->paramId = paramId;
     target->control = control;
     if (bandsInOptional)
@@ -399,7 +410,6 @@ bool Register()
     MapPlugins();
     ResetCommands();
     dumpText.reserve(RESERVED_DUMP_SIZE);
-    dumpPath.reserve(RESERVED_PATH_SIZE);
     isRegistered = true;
     return true;
 }

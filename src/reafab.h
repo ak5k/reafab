@@ -75,6 +75,7 @@ ControlTarget* AddControlTarget(const char* fxName, int command);
 
 // Returns false when there are no mappings for this name.
 bool RemoveMapping(const char* fxName);
+void ClearMappings();
 
 // Encoder or Encoder2
 bool IsEncoder(int command);

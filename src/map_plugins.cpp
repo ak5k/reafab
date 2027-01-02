@@ -2,6 +2,10 @@
 
 #include <algorithm>
 
+// Names of FX and parameters are shorter, and a script hardly maps more FX. What is not enough grows.
+#define RESERVED_FX_COUNT  64
+#define RESERVED_ID_LENGTH 128
+
 namespace reafab
 {
 
@@ -279,10 +283,6 @@ static const BuiltInTarget BUILT_IN_TARGETS[] = {
     // clang-format on
 };
 
-// Names of FX and parameters are shorter, and a script hardly maps more FX. What is not enough grows.
-#define RESERVED_FX_COUNT  64
-#define RESERVED_ID_LENGTH 128
-
 std::vector<FxMapping> fxMappings;
 int fxMappingCount = 0;
 
@@ -348,9 +348,14 @@ bool RemoveMapping(const char* fxName)
     return true;
 }
 
-void MapPlugins()
+void ClearMappings()
 {
     fxMappingCount = 0;
+}
+
+void MapPlugins()
+{
+    ClearMappings();
     ReserveMappings(std::max(RESERVED_FX_COUNT, (int)fxMappings.size()));
     for (const BuiltInTarget& builtIn : BUILT_IN_TARGETS)
     {

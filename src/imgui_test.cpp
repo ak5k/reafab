@@ -77,10 +77,12 @@ TEST_F(MonitorTest, ShowingAnFxDoesNotChangeItsBand)
 
 TEST_F(MonitorTest, AnErrorClosesItAndItCanBeOpenedAgain)
 {
-    ALLOW_BLOCKING_HERE(); // the header of ReaImGui throws an exception, which uses the heap
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     fakeReaper.imGuiError = "something is wrong";
-    RunFakeFrame();
+    {
+        ALLOW_BLOCKING_HERE(); // the header of ReaImGui throws an exception, which uses the heap
+        RunFakeFrame();
+    }
     EXPECT_EQ(CountFakeRegistrations("timer"), 0);
     EXPECT_NE(fakeHost.console.find("something is wrong"), std::string::npos) << fakeHost.console;
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
