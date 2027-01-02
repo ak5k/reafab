@@ -316,6 +316,9 @@ static bool FakeValidatePtr(void*, const char*)
     return false;
 }
 
+// Without FAKE(), since it calls the plugin back through onFxChange
+#define FAKE_WITH_CALLBACK(name) {#name, (void*)static_cast<decltype(name)>(Fake##name)}
+
 static const std::vector<FakeFunction> FUNCTIONS = {
     FAKE(GetMediaTrackInfo_Value),
     FAKE(GetResourcePath),
@@ -324,20 +327,20 @@ static const std::vector<FakeFunction> FUNCTIONS = {
     FAKE(TrackFX_GetCount),
     FAKE(TrackFX_GetFXGUID),
     FAKE(TrackFX_GetFXName),
-    FAKE(TrackFX_GetFormattedParamValue),
+    FAKE_WITH_CALLBACK(TrackFX_GetFormattedParamValue),
     FAKE(TrackFX_GetNamedConfigParm),
     FAKE(TrackFX_GetNumParams),
     FAKE(TrackFX_GetOpen),
     FAKE(TrackFX_GetParamEx),
     FAKE(TrackFX_GetParamName),
     FAKE(TrackFX_GetParameterStepSizes),
-    FAKE(TrackFX_SetParam),
-    FAKE(TrackFX_Show),
+    FAKE_WITH_CALLBACK(TrackFX_SetParam),
+    FAKE_WITH_CALLBACK(TrackFX_Show),
     FAKE(ValidatePtr),
     FAKE(plugin_getapi),
 };
 
-#define FAKE_IMGUI(name) {#name, (void*)Fake##name}
+#define FAKE_IMGUI(name) {#name, (void*)WITHOUT_CHECK(Fake##name)}
 #define IM_GUI_PREFIX    "ImGui_"
 
 static const FakeFunction IM_GUI_FUNCTIONS[] = {
@@ -384,11 +387,11 @@ static void* Fakeplugin_getapi(const char* name)
 {
     if (fakeReaper.hasImGui && !fakeReaper.isImGuiOld && !strcmp(name, "ImGui__getapi"))
     {
-        return (void*)FakeImGui__getapi;
+        return (void*)WITHOUT_CHECK(FakeImGui__getapi);
     }
     if (fakeReaper.hasImGui && !fakeReaper.isImGuiOld && !strcmp(name, "ImGui__geterr"))
     {
-        return (void*)FakeImGui__geterr;
+        return (void*)WITHOUT_CHECK(FakeImGui__geterr);
     }
     void* function = fakeReaper.hasImGui ? FindImGuiFunction(name) : nullptr;
     return function ? function : GetFakeFunction(name);

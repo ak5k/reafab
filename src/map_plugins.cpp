@@ -1,5 +1,7 @@
 #include "reafab.h"
 
+#include <algorithm>
+
 namespace reafab
 {
 
@@ -277,9 +279,79 @@ static const BuiltInTarget BUILT_IN_TARGETS[] = {
     // clang-format on
 };
 
+// Names of FX and parameters are shorter, and a script hardly maps more FX. What is not enough grows.
+#define RESERVED_FX_COUNT  64
+#define RESERVED_ID_LENGTH 128
+
+std::vector<FxMapping> fxMappings;
+int fxMappingCount = 0;
+
+static void ReserveMappings(int count)
+{
+    int first = (int)fxMappings.size();
+    fxMappings.resize(count);
+    for (int i = first; i < count; i++)
+    {
+        fxMappings[i].fxName.reserve(RESERVED_ID_LENGTH);
+        for (ControlTarget& target : fxMappings[i].targets)
+        {
+            target.paramId.reserve(RESERVED_ID_LENGTH);
+        }
+    }
+}
+
+static int FindMapping(const char* fxName)
+{
+    int index = 0;
+    while (index < fxMappingCount && fxMappings[index].fxName < fxName)
+    {
+        index++;
+    }
+    return index;
+}
+
+ControlTarget* AddControlTarget(const char* fxName, int command)
+{
+    int index = FindMapping(fxName);
+    if (index == fxMappingCount || fxMappings[index].fxName != fxName)
+    {
+        if (fxMappingCount == (int)fxMappings.size())
+        {
+            ReserveMappings(fxMappingCount * 2);
+        }
+        for (int i = fxMappingCount; i > index; i--)
+        {
+            std::swap(fxMappings[i], fxMappings[i - 1]);
+        }
+        fxMappingCount++;
+        fxMappings[index].fxName = fxName;
+        for (ControlTarget& target : fxMappings[index].targets)
+        {
+            target.control = 0;
+        }
+    }
+    return &fxMappings[index].targets[command];
+}
+
+bool RemoveMapping(const char* fxName)
+{
+    int index = FindMapping(fxName);
+    if (index == fxMappingCount || fxMappings[index].fxName != fxName)
+    {
+        return false;
+    }
+    fxMappingCount--;
+    for (int i = index; i < fxMappingCount; i++)
+    {
+        std::swap(fxMappings[i], fxMappings[i + 1]);
+    }
+    return true;
+}
+
 void MapPlugins()
 {
-    controlMap.clear();
+    fxMappingCount = 0;
+    ReserveMappings(std::max(RESERVED_FX_COUNT, (int)fxMappings.size()));
     for (const BuiltInTarget& builtIn : BUILT_IN_TARGETS)
     {
         ControlTarget target;
@@ -292,10 +364,9 @@ void MapPlugins()
         target.maxval = builtIn.maxval;
         target.hasMinimum = builtIn.hasLimits;
         target.hasMaximum = builtIn.hasLimits;
-        Mapping& mapping = controlMap[builtIn.fxName];
         if (builtIn.command < FIRST_ENCODER2 || builtIn.bands == 0)
         {
-            mapping[builtIn.command] = target;
+            *AddControlTarget(builtIn.fxName, builtIn.command) = target;
             continue;
         }
         target.bands = 0;
@@ -304,18 +375,18 @@ void MapPlugins()
         {
             target.paramId = paramId;
             target.paramId.replace(paramId.find("00"), 2, std::to_string(band));
-            mapping[builtIn.command + band - 1] = target;
+            *AddControlTarget(builtIn.fxName, builtIn.command + band - 1) = target;
         }
     }
 
-    for (std::pair<const std::string, Mapping>& mapping : controlMap)
+    for (int i = 0; i < fxMappingCount; i++)
     {
+        ControlTarget* targets = fxMappings[i].targets;
         for (int encoder = 1; encoder <= ENCODER_COUNT; encoder++)
         {
-            Mapping::const_iterator target = mapping.second.find(encoder);
-            if (target != mapping.second.end() && target->second.bands == 0)
+            if (targets[encoder].control != 0 && targets[encoder].bands == 0)
             {
-                mapping.second[FIRST_ENCODER2 + encoder - 1] = target->second;
+                targets[FIRST_ENCODER2 + encoder - 1] = targets[encoder];
             }
         }
     }

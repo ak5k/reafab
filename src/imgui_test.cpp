@@ -77,6 +77,7 @@ TEST_F(MonitorTest, ShowingAnFxDoesNotChangeItsBand)
 
 TEST_F(MonitorTest, AnErrorClosesItAndItCanBeOpenedAgain)
 {
+    ALLOW_BLOCKING_HERE(); // the header of ReaImGui throws an exception, which uses the heap
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     fakeReaper.imGuiError = "something is wrong";
     RunFakeFrame();

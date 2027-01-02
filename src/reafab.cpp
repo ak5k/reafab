@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,6 +11,9 @@ namespace reafab
 
 // Part of the range. Many plugins keep 32-bit numbers, so a value comes back slightly different.
 #define VALUE_TOLERANCE 1e-5
+
+// More FX than anyone changes the band of while REAPER runs. The list grows when it is not enough.
+#define RESERVED_BAND_COUNT 1024
 
 // The index of the parameter in FabFilter Pro-G
 #define PRO_G_STYLE 5
@@ -33,10 +37,10 @@ public:
     double cutOff{0};
 };
 
-std::map<std::string, Mapping> controlMap;
-
+// Commands must not use the heap, so ResetCommands() reserves these.
 static std::vector<FxBand> fxBands;
 static FoundParameter foundParameters[COMMAND_COUNT + 1]; // by command
+static ControlTarget currentTarget;                       // of the running command
 static MediaTrack* previousTrack = nullptr;               // only compared
 static int selectedSlot = 0;                              // among the supported FX
 static bool isChainHidden = false;
@@ -53,60 +57,67 @@ bool IsMappable(int command)
     return command >= 1 && command <= COMMAND_COUNT && (command < FIRST_FX_COMMAND || command >= FIRST_ENCODER2);
 }
 
+bool IsReversed(const ControlTarget& target)
+{
+    return target.paramId[0] == '-';
+}
+
 static bool HasGuid(const GUID& guid, MediaTrack* track, int fx)
 {
     const GUID* fxGuid = TrackFX_GetFXGUID(track, fx);
     return fxGuid && !memcmp(&guid, fxGuid, sizeof(GUID));
 }
 
-const ControlTarget* FindControlTarget(const std::string& fxName, int command)
+const ControlTarget* FindControlTarget(const char* fxName, int command)
 {
     const ControlTarget* found = nullptr;
     size_t foundLength = 0;
-    for (const std::pair<const std::string, Mapping>& mapping : controlMap)
+    if (command < 1 || command > COMMAND_COUNT)
     {
-        if (fxName.find(mapping.first) == std::string::npos || (found && mapping.first.size() <= foundLength))
+        return nullptr;
+    }
+    for (int i = 0; i < fxMappingCount; i++)
+    {
+        const FxMapping& mapping = fxMappings[i];
+        if (mapping.targets[command].control == 0
+            || (found && mapping.fxName.size() <= foundLength)
+            || !strstr(fxName, mapping.fxName.c_str()))
         {
             continue;
         }
-        Mapping::const_iterator target = mapping.second.find(command);
-        if (target == mapping.second.end())
-        {
-            continue;
-        }
-        found = &target->second;
-        foundLength = mapping.first.size();
+        found = &mapping.targets[command];
+        foundLength = mapping.fxName.size();
     }
     return found;
 }
 
-std::string GetFxName(MediaTrack* track, int fx)
+void GetFxName(MediaTrack* track, int fx, char* nameOut, int size)
 {
-    char name[512] = "";
-    if (!TrackFX_GetNamedConfigParm(track, fx, "original_name", name, sizeof(name)))
+    nameOut[0] = 0;
+    if (!TrackFX_GetNamedConfigParm(track, fx, "original_name", nameOut, size))
     {
-        TrackFX_GetFXName(track, fx, name, sizeof(name)); // an old REAPER
+        TrackFX_GetFXName(track, fx, nameOut, size); // an old REAPER
     }
-    return name;
 }
 
-std::vector<int> GetSupportedFxs(MediaTrack* track)
+int GetSupportedFxs(MediaTrack* track, int* fxsOut, int maxCount)
 {
-    std::vector<int> fxs;
+    int found = 0;
     int count = TrackFX_GetCount(track);
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < count && found < maxCount; i++)
     {
-        std::string name = GetFxName(track, i);
-        for (const std::pair<const std::string, Mapping>& mapping : controlMap)
+        char name[NAME_SIZE] = "";
+        GetFxName(track, i, name, sizeof(name));
+        for (int j = 0; j < fxMappingCount; j++)
         {
-            if (name.find(mapping.first) != std::string::npos)
+            if (strstr(name, fxMappings[j].fxName.c_str()))
             {
-                fxs.push_back(i);
+                fxsOut[found++] = i;
                 break;
             }
         }
     }
-    return fxs;
+    return found;
 }
 
 bool GetSelection(Selection* selection)
@@ -116,13 +127,14 @@ bool GetSelection(Selection* selection)
     {
         return false;
     }
-    std::vector<int> fxs = GetSupportedFxs(selection->track);
-    if (fxs.empty())
+    int fxs[COLUMN_COUNT] = {};
+    int count = GetSupportedFxs(selection->track, fxs, COLUMN_COUNT);
+    if (count == 0)
     {
         return false;
     }
-    selection->fx = fxs[selectedSlot < (int)fxs.size() ? selectedSlot : 0];
-    selection->fxName = GetFxName(selection->track, selection->fx);
+    selection->fx = fxs[selectedSlot < count ? selectedSlot : 0];
+    GetFxName(selection->track, selection->fx, selection->fxName, sizeof(selection->fxName));
     return true;
 }
 
@@ -155,56 +167,57 @@ static void ChangeBand(const Selection& selection, int bandCount, int change)
     *band = std::min(std::max(*band + change, 1), std::max(1, bandCount));
 }
 
-std::string GetParameterName(const Selection& selection, const ControlTarget& target)
+void GetParameterName(const Selection& selection, const ControlTarget& target, char* nameOut, int size)
 {
-    std::string name = target.paramId;
-    size_t placeholder = name.find("00");
-    if (target.bands > 0 && placeholder != std::string::npos)
+    int bandCount = target.bands;
+    snprintf(nameOut, size, "%s", target.paramId.c_str() + (IsReversed(target) ? 1 : 0));
+    char* placeholder = strstr(nameOut, "00");
+    if (bandCount > 0 && placeholder)
     {
+        char rest[NAME_SIZE] = "";
+        snprintf(rest, sizeof(rest), "%s", placeholder + 2);
         const int* band = FindBand(selection);
-        name.replace(placeholder, 2, std::to_string(band ? std::min(*band, target.bands) : 1));
-    }
-    if (name.rfind('-', 0) == 0) // reversed direction
-    {
-        name.erase(0, 1);
+        int number = band ? std::min(*band, bandCount) : 1;
+        snprintf(placeholder, size - (placeholder - nameOut), "%d%s", number, rest);
     }
 
     // FabFilter Pro-G has separate parameters for its upward style.
-    if (selection.fxName.find("Pro-G") != std::string::npos && (name == "Threshold" || name == "Ratio"))
+    bool hasUpwardName = !strcmp(nameOut, "Threshold") || !strcmp(nameOut, "Ratio");
+    if (hasUpwardName && strstr(selection.fxName, "Pro-G"))
     {
         char style[64] = "";
         TrackFX_GetFormattedParamValue(selection.track, selection.fx, PRO_G_STYLE, style, sizeof(style));
         if (!strcmp(style, "Upward"))
         {
-            name += " (Upward)";
+            size_t length = strlen(nameOut);
+            snprintf(nameOut + length, size - length, " (Upward)");
         }
     }
-    return name;
 }
 
-static std::string GetNameAt(const Selection& selection, int index)
+static void GetNameAt(const Selection& selection, int index, char* nameOut, int size)
 {
-    char text[512] = "";
-    TrackFX_GetParamName(selection.track, selection.fx, index, text, sizeof(text));
-    return text;
+    nameOut[0] = 0;
+    TrackFX_GetParamName(selection.track, selection.fx, index, nameOut, size);
 }
 
 // "Freq-*3" is the third parameter whose name starts with "Freq-", unless one has just this name. ReaEQ needs it, since
 // its names have the type of the band, which the user can change.
-static int SearchParameter(const Selection& selection, int count, const std::string& name)
+static int SearchParameter(const Selection& selection, int count, const char* name)
 {
-    size_t star = name.rfind('*');
-    long position = star != std::string::npos ? strtol(name.c_str() + star + 1, nullptr, 10) : 0;
+    const char* star = strrchr(name, '*');
+    long position = star ? strtol(star + 1, nullptr, 10) : 0;
     int matches = 0;
     int found = -1;
     for (int i = 0; i < count; i++)
     {
-        std::string other = GetNameAt(selection, i);
-        if (other == name)
+        char other[NAME_SIZE] = "";
+        GetNameAt(selection, i, other, sizeof(other));
+        if (!strcmp(other, name))
         {
             return i;
         }
-        if (position > 0 && !other.compare(0, star, name, 0, star) && ++matches == position)
+        if (position > 0 && !strncmp(other, name, star - name) && ++matches == position)
         {
             found = i;
         }
@@ -212,32 +225,42 @@ static int SearchParameter(const Selection& selection, int count, const std::str
     return found;
 }
 
-int FindParameter(const Selection& selection, int command, const std::string& name)
+int FindParameter(const Selection& selection, int command, const char* name)
 {
     int count = TrackFX_GetNumParams(selection.track, selection.fx);
     FoundParameter& found = foundParameters[command];
+    char nameInFx[NAME_SIZE] = "";
     if (found.index >= 0
         && found.count == count
         && found.name == name
-        && HasGuid(found.fx, selection.track, selection.fx)
-        && GetNameAt(selection, found.index) == found.nameInFx)
+        && HasGuid(found.fx, selection.track, selection.fx))
     {
-        return found.index;
+        GetNameAt(selection, found.index, nameInFx, sizeof(nameInFx));
+        if (found.nameInFx == nameInFx)
+        {
+            return found.index;
+        }
     }
 
     int index = SearchParameter(selection, count, name);
+    if (index == -1)
+    {
+        return -1;
+    }
+    GetNameAt(selection, index, nameInFx, sizeof(nameInFx));
     const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
-    if (index == -1 || !guid)
+    if (!guid)
     {
         return index;
     }
     if (found.index != index || found.name != name || !HasGuid(found.fx, selection.track, selection.fx))
     {
-        found = FoundParameter();
+        found.value = 0.;
+        found.cutOff = 0.;
     }
     found.fx = *guid;
     found.name = name;
-    found.nameInFx = GetNameAt(selection, index);
+    found.nameInFx = nameInFx;
     found.count = count;
     found.index = index;
     return index;
@@ -370,12 +393,13 @@ static int GetChange(int val, int relmode)
 
 static void RunCommand(int command, int change)
 {
-    Selection selection;
+    Selection selection = {};
     if (!IsMappable(command))
     {
         int slot = command - FIRST_FX_COMMAND;
+        int fxs[COLUMN_COUNT] = {};
         MediaTrack* track = GetSelectedTrack2(nullptr, 0, true);
-        if (!track || slot >= (int)GetSupportedFxs(track).size())
+        if (!track || slot >= GetSupportedFxs(track, fxs, COLUMN_COUNT))
         {
             return;
         }
@@ -406,20 +430,22 @@ static void RunCommand(int command, int change)
     {
         return;
     }
-    ControlTarget target = *found;
-    if (target.paramId.rfind('-', 0) == 0)
+    currentTarget = *found; // isBusy prevents a nested use
+    if (IsReversed(currentTarget))
     {
         change = -change;
     }
-    if (target.control == CONTROL_BAND)
+    if (currentTarget.control == CONTROL_BAND)
     {
-        ChangeBand(selection, target.bands, change < 0 ? -1 : 1);
+        ChangeBand(selection, currentTarget.bands, change < 0 ? -1 : 1);
         return;
     }
-    int index = FindParameter(selection, command, GetParameterName(selection, target));
+    char name[NAME_SIZE] = "";
+    GetParameterName(selection, currentTarget, name, sizeof(name));
+    int index = FindParameter(selection, command, name);
     if (index != -1)
     {
-        ControlParameter(selection, target, index, change, &foundParameters[command]);
+        ControlParameter(selection, currentTarget, index, change, &foundParameters[command]);
     }
 }
 
@@ -437,10 +463,15 @@ void ProcessCommand(int command, int val, int relmode)
 void ResetCommands()
 {
     fxBands.clear();
+    fxBands.reserve(RESERVED_BAND_COUNT);
     for (FoundParameter& found : foundParameters)
     {
         found = FoundParameter();
+        found.name.reserve(NAME_SIZE);
+        found.nameInFx.reserve(NAME_SIZE);
     }
+    currentTarget = ControlTarget();
+    currentTarget.paramId.reserve(NAME_SIZE);
     previousTrack = nullptr;
     selectedSlot = 0;
     isChainHidden = false;

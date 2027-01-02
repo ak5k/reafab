@@ -2,10 +2,12 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #include <WDL/win32_utf8.h>
 
+#include <realtime_check.h>
 #include <reascript_vararg.h>
 
 #define MAX_NUMBER 1e10 // either sign, for the numbers that scripts pass; larger than any value of a parameter
@@ -13,7 +15,7 @@
 namespace reafab
 {
 
-static bool Do(int command, int val)
+static bool Do(int command, int val) REALTIME_CHECKED
 {
     if (command < 1 || command > COMMAND_COUNT || val < 1 || val > 127)
     {
@@ -23,11 +25,35 @@ static bool Do(int command, int val)
     return true;
 }
 
-// Lua needs a dot in numbers, whatever the decimal separator of the system is.
-static std::string GetLuaNumber(double value)
+// Reserved for the dump, with about 100 characters for each mapping
+#define RESERVED_DUMP_SIZE (512 * 1024)
+#define RESERVED_PATH_SIZE 4096
+
+static std::string dumpText;
+static std::string dumpPath;
+
+static void AppendLuaText(const std::string& text)
 {
-    char text[32] = "";
-    snprintf(text, sizeof(text), "%.15g", value);
+    dumpText += '"';
+    for (int i = 0; i < (int)text.size(); i++)
+    {
+        if (text[i] == '"' || text[i] == '\\')
+        {
+            dumpText += '\\';
+        }
+        dumpText += text[i];
+    }
+    dumpText += '"';
+}
+
+// Lua needs a dot in numbers, whatever the decimal separator of the system is.
+static void AppendLuaNumber(double value, bool isGiven)
+{
+    char text[32] = "nil";
+    if (isGiven)
+    {
+        snprintf(text, sizeof(text), "%.15g", value);
+    }
     for (int i = 0; text[i]; i++)
     {
         if (text[i] == ',')
@@ -35,63 +61,57 @@ static std::string GetLuaNumber(double value)
             text[i] = '.';
         }
     }
-    return text;
+    dumpText += ", ";
+    dumpText += text;
 }
 
-static std::string GetLuaText(const std::string& text)
+static bool WriteDump()
 {
-    std::string quoted = "\"";
-    for (int i = 0; i < (int)text.size(); i++)
-    {
-        if (text[i] == '"' || text[i] == '\\')
-        {
-            quoted += '\\';
-        }
-        quoted += text[i];
-    }
-    return quoted + "\"";
-}
-
-static std::string GetLuaOption(double value, bool isGiven)
-{
-    return isGiven ? GetLuaNumber(value) : "nil";
-}
-
-static void Dump()
-{
+    ALLOW_BLOCKING_HERE(); // a file can't be written without
     time_t now = time(nullptr);
     char name[80] = "";
     // NOLINTNEXTLINE(concurrency-mt-unsafe): REAPER runs this on the main thread
     strftime(name, sizeof(name), "reafab_dump-%Y%m%d-%H%M%S.lua", localtime(&now));
-
-    // REAPER's paths are UTF-8.
-    std::string path = std::string(GetResourcePath()) + "/Scripts/" + name;
-    std::string text;
-    ControlTarget defaults;
-    for (const std::pair<const std::string, Mapping>& mapping : controlMap)
-    {
-        for (const std::pair<const int, ControlTarget>& command : mapping.second)
-        {
-            const ControlTarget& target = command.second;
-            text += "reaper.Fab_Map(" + GetLuaText(mapping.first);
-            text += ", " + std::to_string(command.first);
-            text += ", " + GetLuaText(target.paramId);
-            text += ", " + std::to_string(target.control);
-            text += ", " + GetLuaOption(target.bands, target.bands != defaults.bands);
-            text += ", " + GetLuaOption(target.step, target.step != defaults.step);
-            text += ", " + GetLuaOption(target.accel, target.accel != defaults.accel);
-            text += ", " + GetLuaOption(target.minval, target.hasMinimum);
-            text += ", " + GetLuaOption(target.maxval, target.hasMaximum);
-            text += ")\n";
-        }
-    }
-    FILE* file = fopenUTF8(path.c_str(), "w");
-    bool isWritten = file && fputs(text.c_str(), file) >= 0;
+    dumpPath = GetResourcePath(); // in UTF-8
+    dumpPath += "/Scripts/";
+    dumpPath += name;
+    FILE* file = fopenUTF8(dumpPath.c_str(), "w");
+    bool isWritten = file && fputs(dumpText.c_str(), file) >= 0;
     if (file && fclose(file) != 0) // writes what is still in the buffer
     {
         isWritten = false;
     }
-    if (!isWritten)
+    return isWritten;
+}
+
+static void Dump() REALTIME_CHECKED
+{
+    static const ControlTarget defaults;
+    dumpText.clear();
+    for (int i = 0; i < fxMappingCount; i++)
+    {
+        for (int command = 1; command <= COMMAND_COUNT; command++)
+        {
+            const ControlTarget& target = fxMappings[i].targets[command];
+            if (target.control == 0)
+            {
+                continue;
+            }
+            dumpText += "reaper.Fab_Map(";
+            AppendLuaText(fxMappings[i].fxName);
+            AppendLuaNumber(command, true);
+            dumpText += ", ";
+            AppendLuaText(target.paramId);
+            AppendLuaNumber(target.control, true);
+            AppendLuaNumber(target.bands, target.bands != defaults.bands);
+            AppendLuaNumber(target.step, target.step != defaults.step);
+            AppendLuaNumber(target.accel, target.accel != defaults.accel);
+            AppendLuaNumber(target.minval, target.hasMinimum);
+            AppendLuaNumber(target.maxval, target.hasMaximum);
+            dumpText += ")\n";
+        }
+    }
+    if (!WriteDump())
     {
         ShowConsoleMsg("ReaFab could not write the dump to REAPER's Scripts folder.\n");
     }
@@ -113,9 +133,9 @@ static const char* defstring_Do =
     "Returns false if command or val is out of range, otherwise true, also when "
     "there is nothing to control.";
 
-static bool Get(int command, int* fxOut, int* paramOut)
+static bool Get(int command, int* fxOut, int* paramOut) REALTIME_CHECKED
 {
-    Selection selection;
+    Selection selection = {};
     if (!IsMappable(command) || !GetSelection(&selection))
     {
         return false;
@@ -125,11 +145,12 @@ static bool Get(int command, int* fxOut, int* paramOut)
     {
         return false;
     }
-    ControlTarget target = *found;
     int index = -1;
-    if (target.control != CONTROL_BAND)
+    if (found->control != CONTROL_BAND)
     {
-        index = FindParameter(selection, command, GetParameterName(selection, target));
+        char name[NAME_SIZE] = "";
+        GetParameterName(selection, *found, name, sizeof(name));
+        index = FindParameter(selection, command, name);
         if (index == -1)
         {
             return false;
@@ -147,13 +168,13 @@ static const char* defstring_Get =
     "Returns false if no such command mapping is found. Returns param index -1 "
     "for ReaFab internal band change command.";
 
-static bool Clear(const char* idStringInOptional)
+static bool Clear(const char* idStringInOptional) REALTIME_CHECKED
 {
     if (idStringInOptional && idStringInOptional[0])
     {
-        return controlMap.erase(idStringInOptional) > 0;
+        return RemoveMapping(idStringInOptional);
     }
-    controlMap.clear();
+    fxMappingCount = 0;
     return true;
 }
 
@@ -176,7 +197,7 @@ Map(const char* fxId,
     const double* stepInOptional,
     const double* accelInOptional,
     const double* minvalInOptional,
-    const double* maxvalInOptional)
+    const double* maxvalInOptional) REALTIME_CHECKED
 {
     if (!IsMappable(command) || !fxId || !paramId || control < CONTROL_DIRECT || control > CONTROL_CONTINUOUS)
     {
@@ -199,37 +220,39 @@ Map(const char* fxId,
         return false;
     }
 
-    ControlTarget target;
-    target.paramId = paramId;
-    target.control = control;
     // The name of a band selector is only a label.
-    if (bandsInOptional && control != CONTROL_BAND && target.paramId.find("00") == std::string::npos)
+    if (bandsInOptional && control != CONTROL_BAND && !strstr(paramId, "00"))
     {
         return false;
     }
+
+    static const ControlTarget defaults;
+    ControlTarget* target = AddControlTarget(fxId, command);
+    *target = defaults; // keeps the memory of its text
+    target->paramId = paramId;
+    target->control = control;
     if (bandsInOptional)
     {
-        target.bands = *bandsInOptional;
+        target->bands = *bandsInOptional;
     }
     if (stepInOptional)
     {
-        target.step = *stepInOptional;
+        target->step = *stepInOptional;
     }
     if (accelInOptional)
     {
-        target.accel = *accelInOptional;
+        target->accel = *accelInOptional;
     }
-    target.hasMinimum = minvalInOptional != nullptr;
+    target->hasMinimum = minvalInOptional != nullptr;
     if (minvalInOptional)
     {
-        target.minval = *minvalInOptional;
+        target->minval = *minvalInOptional;
     }
-    target.hasMaximum = maxvalInOptional != nullptr;
+    target->hasMaximum = maxvalInOptional != nullptr;
     if (maxvalInOptional)
     {
-        target.maxval = *maxvalInOptional;
+        target->maxval = *maxvalInOptional;
     }
-    controlMap[fxId][command] = target;
     return true;
 }
 
@@ -289,7 +312,7 @@ static const ApiFunction API_FUNCTIONS[] = {
 static int commandIds[COMMAND_COUNT] = {};
 static bool isRegistered = false;
 
-static bool OnAction(KbdSectionInfo*, int commandId, int val, int, int relmode, HWND)
+static bool OnAction(KbdSectionInfo*, int commandId, int val, int, int relmode, HWND) REALTIME_CHECKED
 {
     int command = 1;
     while (command <= COMMAND_COUNT && commandIds[command - 1] != commandId)
@@ -375,6 +398,8 @@ bool Register()
     }
     MapPlugins();
     ResetCommands();
+    dumpText.reserve(RESERVED_DUMP_SIZE);
+    dumpPath.reserve(RESERVED_PATH_SIZE);
     isRegistered = true;
     return true;
 }

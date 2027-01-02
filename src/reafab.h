@@ -1,6 +1,5 @@
 #pragma once
 
-#include <map>
 #include <string>
 #include <vector>
 
@@ -20,6 +19,9 @@ namespace reafab
 #define FIRST_ENCODER2   33
 #define ENCODER2_COUNT   32
 #define COMMAND_COUNT    64
+
+// Of the buffers that REAPER writes the names of tracks, FX and parameters to
+#define NAME_SIZE 512
 
 // Of a parameter for which the plugin reports none
 #define DEFAULT_STEP 0.0013123359531164
@@ -43,7 +45,7 @@ public:
     // Starts with "-" when the direction is reversed, has "00" in place of the band, and "*" before a position among
     // the parameters whose names start with the same text
     std::string paramId;
-    int control{0};
+    int control{0}; // 0 when the command has no target
     int bands{0};
     double step{DEFAULT_STEP};
     double accel{1.};
@@ -53,10 +55,26 @@ public:
     bool hasMaximum{false};
 };
 
-typedef std::map<int, ControlTarget> Mapping; // by command
+// Whether the target changes its parameter in the opposite direction
+bool IsReversed(const ControlTarget& target);
 
-// By a part of the FX name. The longest one that has the command wins.
-extern std::map<std::string, Mapping> controlMap;
+class FxMapping
+{
+public:
+    std::string fxName;                       // a part of it
+    ControlTarget targets[COMMAND_COUNT + 1]; // by command
+};
+
+// The first fxMappingCount ones are in use, sorted by name. The others keep their memory, so that scripts can map and
+// clear without the heap. The longest name that has the command wins.
+extern std::vector<FxMapping> fxMappings;
+extern int fxMappingCount;
+
+// Finds the target or adds it. Valid until the mappings change.
+ControlTarget* AddControlTarget(const char* fxName, int command);
+
+// Returns false when there are no mappings for this name.
+bool RemoveMapping(const char* fxName);
 
 // Encoder or Encoder2
 bool IsEncoder(int command);
@@ -66,32 +84,33 @@ bool IsMappable(int command);
 
 void MapPlugins();
 
-// Null when there is none. Valid until controlMap changes.
-const ControlTarget* FindControlTarget(const std::string& fxName, int command);
+// Null when there is none. Valid until the mappings change.
+const ControlTarget* FindControlTarget(const char* fxName, int command);
 
 // The name that the FX has without the user's own one
-std::string GetFxName(MediaTrack* track, int fx);
+void GetFxName(MediaTrack* track, int fx, char* nameOut, int size);
 
-// The FX of the track that have a mapping
-std::vector<int> GetSupportedFxs(MediaTrack* track);
+// The first FX of the track that have a mapping. Returns how many it found. COLUMN_COUNT of them are enough, since
+// there are no more commands to select one.
+int GetSupportedFxs(MediaTrack* track, int* fxsOut, int maxCount);
 
 // What the commands control
-class Selection
+struct Selection
 {
-public:
-    MediaTrack* track{nullptr};
-    int fx{0};
-    std::string fxName;
+    MediaTrack* track;
+    int fx;
+    char fxName[NAME_SIZE];
 };
 
 // Returns false when no track is selected, or when it has no supported FX.
 bool GetSelection(Selection* selection);
 
-// The name of the parameter that the target controls now, or its position, as "Freq-*3"
-std::string GetParameterName(const Selection& selection, const ControlTarget& target);
+// The name of the parameter that the target controls now, or its position, as "Freq-*3". The target can be one in
+// fxMappings: this reads it before it calls REAPER.
+void GetParameterName(const Selection& selection, const ControlTarget& target, char* nameOut, int size);
 
 // Returns -1 when the FX has no such parameter.
-int FindParameter(const Selection& selection, int command, const std::string& name);
+int FindParameter(const Selection& selection, int command, const char* name);
 
 void ProcessCommand(int command, int val, int relmode = 1);
 

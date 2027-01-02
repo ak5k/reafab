@@ -702,6 +702,43 @@ TEST_F(ApiTest, MappingsClearedByANestedCallAreSafe)
     EXPECT_FALSE(Get(1, &fx, &parameter));
 }
 
+// A string stores a short name in itself, so only long ones show whether the heap is used.
+TEST_F(ApiTest, CommandsControlFxAndParametersWithLongNames)
+{
+    FakeParameter toggle = {"Automatic Makeup Gain"};
+    toggle.isToggle = true;
+    AddFakeFx(
+        track,
+        "My FX with a long name",
+        {{"Compressor Threshold"}, toggle, {"Filter Frequency-Low Shelf"}, {"Filter Frequency-Band 2"}}
+    );
+    int bands = 4;
+    ASSERT_TRUE(map(1, "Compressor Threshold", 1));
+    ASSERT_TRUE(map(9, "-Automatic Makeup Gain", 1));
+    ASSERT_TRUE(Map("My FX", 2, "Filter Frequency-*00", 1, &bands, nullptr, nullptr, nullptr, nullptr));
+    ASSERT_TRUE(map(10, "Band of the filter", 2));
+    ASSERT_TRUE(map(3, "A parameter that the FX doesn't have", 1));
+    for (int command : {1, 2, 3, 9, 10, 25})
+    {
+        SCOPED_TRACE(command);
+        EXPECT_TRUE(Do(command, 1));
+    }
+}
+
+TEST_F(ApiTest, GetFindsParametersWithLongNames)
+{
+    AddFakeFx(track, "My FX with a long name", {{"Compressor Threshold"}, {"Filter Frequency-Low Shelf"}});
+    ASSERT_TRUE(map(1, "Compressor Threshold", 1));
+    ASSERT_TRUE(map(2, "Filter Frequency-*1", 1));
+    for (int command : {1, 2})
+    {
+        int fx = -1;
+        int parameter = -1;
+        EXPECT_TRUE(Get(command, &fx, &parameter));
+        EXPECT_EQ(parameter, command - 1);
+    }
+}
+
 // As in ReaEQ, where the name has the type of the band
 TEST_F(ApiTest, ParameterIsFoundByItsPositionAmongSimilarNames)
 {

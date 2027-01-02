@@ -1,6 +1,10 @@
 #include "reafab.h"
 
+#include <stdio.h>
+#include <string.h>
+
 #include <reaper_imgui_functions.h>
+#include <realtime_check.h>
 
 namespace reafab
 {
@@ -10,42 +14,47 @@ static int imguiActionId = 0;
 static bool isMonitorRunning = false;
 static bool isWaitingForReaImGui = false;
 
-static std::string GetTargetText(const Selection& selection, int command)
+static void ShowTarget(const Selection& selection, int command)
 {
     const ControlTarget* found = FindControlTarget(selection.fxName, command);
     if (!found)
     {
-        return "";
+        ImGui::Text(ctx, "");
+        return;
     }
-    ControlTarget target = *found;
-    std::string text = GetParameterName(selection, target);
-    if (text.find('*') != std::string::npos) // a position
+    int controlType = found->control; // a call into REAPER can remove the mapping
+    bool isReversed = IsReversed(*found);
+    char name[NAME_SIZE] = "";
+    GetParameterName(selection, *found, name, sizeof(name));
+    if (strchr(name, '*')) // a position
     {
-        int index = FindParameter(selection, command, text);
+        int index = FindParameter(selection, command, name);
         if (index == -1)
         {
-            return "";
+            ImGui::Text(ctx, "");
+            return;
         }
-        char name[512] = "";
         TrackFX_GetParamName(selection.track, selection.fx, index, name, sizeof(name));
-        text = name;
     }
-    if (target.paramId.rfind('-', 0) == 0)
-    {
-        text = "-" + text;
-    }
-    switch (target.control)
+    const char* prefix = "";
+    switch (controlType)
     {
     case CONTROL_INVERT:
-        return "(invert)" + text;
+        prefix = "(invert)";
+        break;
     case CONTROL_CYCLE:
-        return "(cycle)" + text;
+        prefix = "(cycle)";
+        break;
     case CONTROL_TOGGLE:
     case CONTROL_TOGGLE_RANGE:
-        return "(toggle)" + text;
+        prefix = "(toggle)";
+        break;
     default:
-        return text;
+        break;
     }
+    char text[NAME_SIZE + 16] = "";
+    snprintf(text, sizeof(text), "%s%s%s", prefix, isReversed ? "-" : "", name);
+    ImGui::Text(ctx, text);
 }
 
 static void ShowRow(const Selection& selection, const char* name, int firstCommand)
@@ -56,7 +65,7 @@ static void ShowRow(const Selection& selection, const char* name, int firstComma
     for (int column = 1; column <= COLUMN_COUNT; column++)
     {
         ImGui::TableSetColumnIndex(ctx, column);
-        ImGui::Text(ctx, GetTargetText(selection, firstCommand + column - 1).c_str());
+        ShowTarget(selection, firstCommand + column - 1);
     }
 }
 
@@ -74,17 +83,20 @@ static bool HasEncoder2(const Selection& selection)
 
 static void ImGuiFrame()
 {
-    Selection selection;
+    Selection selection = {};
     if (!GetSelection(&selection))
     {
         return;
     }
 
-    char trackName[512] = "";
+    char trackName[NAME_SIZE] = "";
+    char text[NAME_SIZE + 32] = "";
     GetTrackName(selection.track, trackName, sizeof(trackName));
     int trackNumber = GetMediaTrackInfo_Value(selection.track, "IP_TRACKNUMBER");
-    ImGui::Text(ctx, ("track " + std::to_string(trackNumber) + ": " + trackName).c_str());
-    ImGui::Text(ctx, ("fx: " + selection.fxName).c_str());
+    snprintf(text, sizeof(text), "track %d: %s", trackNumber, trackName);
+    ImGui::Text(ctx, text);
+    snprintf(text, sizeof(text), "fx: %s", selection.fxName);
+    ImGui::Text(ctx, text);
 
     if (!ImGui::BeginTable(ctx, "table1", COLUMN_COUNT + 1))
     {
@@ -98,16 +110,18 @@ static void ImGuiFrame()
     ImGui::TableNextRow(ctx);
     ImGui::TableSetColumnIndex(ctx, 0);
     ImGui::Text(ctx, "b9-16: ");
-    std::vector<int> fxs = GetSupportedFxs(selection.track);
+    int fxs[COLUMN_COUNT] = {};
+    int count = GetSupportedFxs(selection.track, fxs, COLUMN_COUNT);
     for (int column = 1; column <= COLUMN_COUNT; column++)
     {
         ImGui::TableSetColumnIndex(ctx, column);
-        std::string text = "fx" + std::to_string(column);
-        if (column <= (int)fxs.size())
+        char name[NAME_SIZE] = "";
+        if (column <= count)
         {
-            text += ": " + GetFxName(selection.track, fxs[column - 1]);
+            GetFxName(selection.track, fxs[column - 1], name, sizeof(name));
         }
-        ImGui::Text(ctx, text.c_str());
+        snprintf(text, sizeof(text), "fx%d%s%s", column, column <= count ? ": " : "", name);
+        ImGui::Text(ctx, text);
     }
     if (HasEncoder2(selection))
     {
@@ -148,7 +162,7 @@ static void ReportError(const ImGui_Error& error)
     ShowConsoleMsg((std::string("ReaFab Monitor is not available. ReaImGui says: ") + error.what() + "\n").c_str());
 }
 
-static void ImGuiLoop()
+static void ImGuiLoop() REALTIME_CHECKED
 {
     bool isOpen = false;
     try // REAPER can't catch the exceptions of ReaImGui's header
@@ -168,7 +182,7 @@ static void ImGuiLoop()
     isMonitorRunning = false;
 }
 
-static bool ImGuiCommandHook(KbdSectionInfo*, int command, int, int, int, HWND)
+static bool ImGuiCommandHook(KbdSectionInfo*, int command, int, int, int, HWND) REALTIME_CHECKED
 {
     if (command != imguiActionId)
     {
@@ -209,7 +223,7 @@ static void RegisterMonitorAction()
     plugin_register("hookcommand2", (void*)ImGuiCommandHook);
 }
 
-static void OnStartupFinished()
+static void OnStartupFinished() REALTIME_CHECKED
 {
     plugin_register("-timer", (void*)OnStartupFinished);
     isWaitingForReaImGui = false;
