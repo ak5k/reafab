@@ -24,7 +24,7 @@ protected:
 TEST_F(MonitorTest, ShowsTheMappingsOfTheSelectedFx)
 {
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
-    RunFakeTimers();
+    RunFakeFrame();
     EXPECT_TRUE(isShown("track 1: Vocals"));
     EXPECT_TRUE(isShown("fx: VST3: Pro-Q 3 (FabFilter)"));
     EXPECT_TRUE(isShown("Band 1 Gain"));
@@ -36,10 +36,10 @@ TEST_F(MonitorTest, ShowsTheMappingsOfTheSelectedFx)
 TEST_F(MonitorTest, ClosingTheWindowStopsTheTimer)
 {
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
-    RunFakeTimers();
+    RunFakeFrame();
     EXPECT_EQ(CountFakeRegistrations("timer"), 1);
     fakeReaper.isMonitorOpen = false;
-    RunFakeTimers();
+    RunFakeFrame();
     EXPECT_EQ(CountFakeRegistrations("timer"), 0);
     EXPECT_EQ(fakeReaper.imGuiContextCount, 0);
     UnloadFakePlugin();
@@ -56,9 +56,9 @@ TEST_F(MonitorTest, StartingItTwiceBeforeItOpensRegistersOneTimer)
 TEST_F(MonitorTest, UnloadUnregistersEverythingWhileTheMonitorIsOpen)
 {
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
-    RunFakeTimers();
+    RunFakeFrame();
     UnloadFakePlugin();
-    for (const FakeRegistration& registration : fakeReaper.registrations)
+    for (const FakeRegistration& registration : fakeHost.registrations)
     {
         ADD_FAILURE() << registration.type << " " << registration.idStr << " is still registered.";
     }
@@ -67,7 +67,7 @@ TEST_F(MonitorTest, UnloadUnregistersEverythingWhileTheMonitorIsOpen)
 TEST_F(MonitorTest, ShowingAnFxDoesNotChangeItsBand)
 {
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
-    RunFakeTimers();
+    RunFakeFrame();
     int fx = -1;
     int parameter = -1;
     EXPECT_TRUE(((bool (*)(int, int*, int*))GetRegisteredApi("Get"))(2, &fx, &parameter));
@@ -80,7 +80,7 @@ TEST_F(MonitorTest, ClosesWithoutTheFunctionThatNewReaImGuiLacks)
     fakeReaper.hasImGuiDestroyContext = false;
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     fakeReaper.isMonitorOpen = false;
-    RunFakeTimers();
+    RunFakeFrame();
     EXPECT_EQ(CountFakeRegistrations("timer"), 0);
     UnloadFakePlugin();
 }
@@ -88,9 +88,9 @@ TEST_F(MonitorTest, ClosesWithoutTheFunctionThatNewReaImGuiLacks)
 TEST_F(MonitorTest, ReplacesAContextThatReaImGuiDropped)
 {
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
-    RunFakeTimers();
+    RunFakeFrame();
     fakeReaper.isImGuiContextValid = false;
-    RunFakeTimers();
+    RunFakeFrame();
     EXPECT_TRUE(isShown("Band 1 Gain"));
     UnloadFakePlugin();
 }
@@ -111,7 +111,7 @@ TEST_F(MonitorTest, ShowsEachMappingOnce)
     MapFunction map = (MapFunction)GetRegisteredApi("Map");
     ASSERT_TRUE(map("Pro-Q 3", 24, "Output Level", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
-    RunFakeTimers();
+    RunFakeFrame();
     const std::vector<std::string>& texts = fakeReaper.monitorTexts;
     EXPECT_EQ(std::count(texts.begin(), texts.end(), "Output Level"), 1);
     UnloadFakePlugin();

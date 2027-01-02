@@ -87,7 +87,7 @@ TEST_F(ApiTest, PublishedFunctionsAreUnchanged)
         EXPECT_NE(GetRegisteredApi(published.name), nullptr);
         EXPECT_EQ(CountFakeRegistrations((std::string("APIvararg_Fab_") + published.name).c_str()), 1);
         const char* definition = nullptr;
-        for (const FakeRegistration& registration : fakeReaper.registrations)
+        for (const FakeRegistration& registration : fakeHost.registrations)
         {
             if (registration.type == std::string("APIdef_Fab_") + published.name)
             {

@@ -85,15 +85,6 @@ static bool FakeGetTrackName(MediaTrack* handle, char* nameOut, int size)
     return track && CopyText(track->name, nameOut, size);
 }
 
-static void FakeShowConsoleMsg(const char* message)
-{
-    if (message[0] == 0) // an empty text clears the console
-    {
-        fakeReaper.console.clear();
-    }
-    fakeReaper.console += message;
-}
-
 static int FakeTrackFX_GetCount(MediaTrack* handle)
 {
     FakeTrack* track = GetTrackOrFail(handle);
@@ -230,54 +221,6 @@ static void FakeTrackFX_Show(MediaTrack* handle, int fxIndex, int mode)
     }
 }
 
-static int Fakeplugin_register(const char* type, void* pointer)
-{
-    bool isUnregistering = type[0] == '-';
-    FakeRegistration registration = {isUnregistering ? type + 1 : type, pointer, "", "", 0};
-    if (registration.type == "custom_action")
-    {
-        custom_action_register_t* action = (custom_action_register_t*)pointer;
-        registration = {registration.type, nullptr, action->idStr, action->name, 0};
-    }
-
-    std::vector<FakeRegistration>& registrations = fakeReaper.registrations;
-    int index = 0;
-    while (index < (int)registrations.size()
-           && (registrations[index].type != registration.type
-               || registrations[index].pointer != registration.pointer
-               || registrations[index].idStr != registration.idStr))
-    {
-        index++;
-    }
-    bool isRegistered = index < (int)registrations.size();
-
-    if (isUnregistering)
-    {
-        if (!isRegistered)
-        {
-            ADD_FAILURE() << "There is nothing registered for " << type << " " << registration.idStr;
-            return 0;
-        }
-        registrations.erase(registrations.begin() + index);
-        return 1;
-    }
-
-    if (isRegistered)
-    {
-        if (registration.type != "custom_action") // another copy of the plugin may have the same actions
-        {
-            ADD_FAILURE() << "There is already one registered for " << type;
-        }
-        return 0;
-    }
-    if (registration.type == "custom_action")
-    {
-        registration.commandId = fakeReaper.nextCommandId++;
-    }
-    registrations.push_back(registration);
-    return registration.commandId ? registration.commandId : 1;
-}
-
 static void* Fakeplugin_getapi(const char* name);
 
 // ReaImGui
@@ -367,21 +310,11 @@ static bool FakeImGui_TableSetColumnIndex(ImGui_Context* context, int)
     return true;
 }
 
-struct FakeFunction
-{
-    const char* name;
-    void* pointer;
-};
-
-// The conversion checks the signature against the SDK.
-#define FAKE(name) {#name, (void*)static_cast<decltype(name)>(Fake##name)}
-
-static const FakeFunction FUNCTIONS[] = {
+static const std::vector<FakeFunction> FUNCTIONS = {
     FAKE(GetMediaTrackInfo_Value),
     FAKE(GetResourcePath),
     FAKE(GetSelectedTrack2),
     FAKE(GetTrackName),
-    FAKE(ShowConsoleMsg),
     FAKE(TrackFX_GetCount),
     FAKE(TrackFX_GetFXGUID),
     FAKE(TrackFX_GetFXName),
@@ -395,7 +328,6 @@ static const FakeFunction FUNCTIONS[] = {
     FAKE(TrackFX_SetParam),
     FAKE(TrackFX_Show),
     FAKE(plugin_getapi),
-    FAKE(plugin_register),
 };
 
 #define FAKE_IMGUI(name) {#name, (void*)Fake##name}
@@ -429,71 +361,15 @@ static void* Fakeplugin_getapi(const char* name)
     return GetFakeFunction(name);
 }
 
-void* GetFakeFunction(const char* name)
-{
-    if (fakeReaper.missingFunctions.count(name) > 0)
-    {
-        return nullptr;
-    }
-    for (const FakeFunction& function : FUNCTIONS)
-    {
-        if (!strcmp(function.name, name))
-        {
-            return function.pointer;
-        }
-    }
-    return nullptr;
-}
-
-std::vector<std::string> GetFakeFunctionNames()
-{
-    std::vector<std::string> names;
-    for (const FakeFunction& function : FUNCTIONS)
-    {
-        names.push_back(function.name);
-    }
-    return names;
-}
-
 void ResetFakeReaper()
 {
     fakeReaper = FakeReaper();
-}
-
-int LoadFakePlugin()
-{
-    reaper_plugin_info_t info = {REAPER_PLUGIN_VERSION, nullptr, Fakeplugin_register, GetFakeFunction};
-    return REAPER_PLUGIN_ENTRYPOINT(nullptr, &info);
-}
-
-void UnloadFakePlugin()
-{
-    REAPER_PLUGIN_ENTRYPOINT(nullptr, nullptr);
+    ResetFakeHost(FUNCTIONS);
 }
 
 void* GetRegisteredApi(const char* name)
 {
-    for (const FakeRegistration& registration : fakeReaper.registrations)
-    {
-        if (registration.type == std::string("API_Fab_") + name)
-        {
-            return registration.pointer;
-        }
-    }
-    return nullptr;
-}
-
-int CountFakeRegistrations(const char* type)
-{
-    int count = 0;
-    for (const FakeRegistration& registration : fakeReaper.registrations)
-    {
-        if (registration.type == type)
-        {
-            count++;
-        }
-    }
-    return count;
+    return FindFakeRegistration((std::string("API_Fab_") + name).c_str());
 }
 
 FakeTrack* AddFakeTrack(const char* name)
@@ -516,38 +392,13 @@ FakeFx* AddFakeFx(FakeTrack* track, const char* name, const std::vector<FakePara
 
 void RunFakeAction(const char* idStr, int value, int relativeMode)
 {
-    typedef bool (*Hook)(KbdSectionInfo*, int, int, int, int, HWND);
-    int command = 0;
-    for (const FakeRegistration& registration : fakeReaper.registrations)
-    {
-        if (registration.type == "custom_action" && registration.idStr == idStr)
-        {
-            command = registration.commandId;
-        }
-    }
+    int command = FindFakeAction(idStr);
     ASSERT_NE(command, 0) << "There is no action " << idStr;
-
-    std::vector<FakeRegistration> registrations = fakeReaper.registrations; // a hook may change them
-    for (const FakeRegistration& registration : registrations)
-    {
-        if (registration.type == "hookcommand2"
-            && ((Hook)registration.pointer)(nullptr, command, value, -1, relativeMode, nullptr))
-        {
-            return;
-        }
-    }
-    ADD_FAILURE() << "No hook handles " << idStr;
+    EXPECT_TRUE(RunFakeAction(command, value, relativeMode)) << "No hook handles " << idStr;
 }
 
-void RunFakeTimers()
+void RunFakeFrame()
 {
-    std::vector<FakeRegistration> registrations = fakeReaper.registrations; // a timer may remove itself
-    for (const FakeRegistration& registration : registrations)
-    {
-        if (registration.type == "timer")
-        {
-            ((void (*)())registration.pointer)();
-        }
-    }
+    RunFakeTimers();
     EXPECT_EQ(fakeReaper.openWindowCount, 0);
 }

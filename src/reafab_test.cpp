@@ -47,7 +47,7 @@ TEST_F(ActionTest, EncoderRefusesAbsoluteValues)
 {
     RunFakeAction("AK5K_REAFAB2", 100, 0);
     EXPECT_EQ(fx->parameters[0].value, 0.5);
-    EXPECT_EQ(fakeReaper.console, "Not MIDI Relative\n");
+    EXPECT_EQ(fakeHost.console, "Not MIDI Relative\n");
 }
 
 TEST_F(ActionTest, ProGSetsTheUpwardParametersInUpwardStyle)
