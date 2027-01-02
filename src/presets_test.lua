@@ -8,16 +8,50 @@ local COLUMNS = 8
 
 -- The name of the mapping, and what REAPER finds the plugin by.
 -- bands is how many the plugin has at the start, when that is less than the mapping has.
+-- names are those that commands have to find.
 local plugins = {
   {"Pro-C 2", "Pro-C 2 (FabFilter)"},
+  {"Pro-C 3", "Pro-C 3 (FabFilter)", names = {
+    [1] = "Threshold", [2] = "Ratio", [3] = "Attack", [4] = "Release",
+    [5] = "Hold", [6] = "Knee", [7] = "Dry Gain", [8] = "Wet Gain",
+    [9] = "Auto Threshold",
+    [17] = "Style", [18] = "Style", [19] = "Auto Gain", [20] = "Auto Release", [21] = "Character", [22] = "Character",
+    [33] = "Threshold", [40] = "Wet Gain",
+    [41] = "Range", [42] = "Lookahead", [43] = "Character Drive", [44] = "Stereo Link",
+    [45] = "Side Chain Level", [46] = "Mix", [47] = "Input Level", [48] = "Output Level",
+    [49] = "Side Chain EQ Band 1 Frequency", [54] = "Side Chain EQ Band 6 Frequency",
+    [57] = "Side Chain EQ Band 1 Gain", [62] = "Side Chain EQ Band 6 Gain",
+  }},
   {"Pro-DS", "Pro-DS (FabFilter)"},
   {"Pro-G", "Pro-G (FabFilter)"},
   {"Pro-L 2", "Pro-L 2 (FabFilter)"},
   {"Pro-MB", "Pro-MB (FabFilter)"},
   {"Pro-Q 3", "Pro-Q 3 (FabFilter)"},
+  {"Pro-Q 4", "Pro-Q 4 (FabFilter)", names = {
+    [1] = "Band 1 Frequency", [2] = "Band 1 Gain", [3] = "Band 1 Q", [4] = "Band 1 Dynamic Range",
+    [5] = "Band 1 Threshold", [6] = "Band 1 Attack", [7] = "Band 1 Release", [8] = "Band 1 Spectral Density",
+    [9] = "Band 1 Used", [10] = "Band 1 Gain", [11] = "Band 1 Enabled", [12] = "Band 1 Dynamics Enabled",
+    [13] = "Band 1 Dynamics Auto", [16] = "Band 1 Spectral Enabled",
+    [19] = "Band 1 Shape", [20] = "Band 1 Shape", [21] = "Band 1 Slope", [22] = "Band 1 Slope",
+    [23] = "Band 1 Stereo Placement", [24] = "Band 1 Stereo Placement",
+    [33] = "Band 1 Frequency", [40] = "Band 8 Frequency", [41] = "Band 1 Gain", [48] = "Band 8 Gain",
+    [49] = "Band 1 Q", [56] = "Band 8 Q", [57] = "Band 1 Dynamic Range", [64] = "Band 8 Dynamic Range",
+  }},
   {"ReEQ", "JS: ReEQ/ReEQ.jsfx"},
+  {"ReEQ2", "JS: ReEQ2/ReEQ2.jsfx", names = {
+    [1] = "Filter1 Frequency", [2] = "Filter1 Gain", [3] = "Filter1 Q", [4] = "Filter1 Dynamic Range",
+    [5] = "Filter1 Dynamic Threshold", [6] = "Filter1 Dynamic Attack", [7] = "Filter1 Dynamic Release",
+    [8] = "Filter1 Dynamic Ratio",
+    [9] = "Filter1 Mode", [10] = "Filter1 Gain", [11] = "Filter1 Mode", [12] = "Filter1 Dynamic",
+    [19] = "Filter1 Type", [20] = "Filter1 Type", [21] = "Filter1 Slope", [22] = "Filter1 Slope",
+    [23] = "Filter1 Group", [24] = "Filter1 Group",
+    [33] = "Filter1 Frequency", [48] = "Filter8 Gain", [56] = "Filter8 Q", [64] = "Filter8 Dynamic Range",
+  }},
   {"ReaComp", "ReaComp (Cockos)"},
-  {"ReaEQ", "ReaEQ (Cockos)", bands = 5},
+  {"ReaEQ", "ReaEQ (Cockos)", bands = 5, names = {
+    [1] = "Freq-Low Shelf", [33] = "Freq-Low Shelf", [34] = "Freq-Band 2", [44] = "Gain-High Shelf 4",
+    [53] = "BW-High Pass 5",
+  }},
   {"ReaGate", "ReaGate (Cockos)"},
   {"ReaLimit", "ReaLimit (Cockos)"},
   {"ReaXcomp", "ReaXcomp (Cockos)", bands = 4},
@@ -51,6 +85,11 @@ local function check_plugin(plugin, commands)
   assert(commands, "there is no such mapping")
   local track = add_plugin(plugin[2])
   local problems = {}
+  for command, name in pairs(plugin.names or {}) do
+    local found, _, parameter = reaper.Fab_Get(command)
+    local _, other = reaper.TrackFX_GetParamName(track, 0, found and parameter or -1)
+    if other ~= name then problems[#problems + 1] = ("command %d finds %q, not %s"):format(command, other, name) end
+  end
   for _, command in ipairs(commands) do
     local column = (command - FIRST_POT) % COLUMNS + 1
     local is_missing_band = command >= FIRST_POT and plugin.bands and column > plugin.bands

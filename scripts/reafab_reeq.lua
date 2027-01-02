@@ -1,12 +1,13 @@
 -- target plugin is identified based on this string 
 -- can be the exact or partial plugin name
+-- the longest match wins, so this does not change ReEQ2, which has a built-in mapping "ReEQ2" of its own
 fxId = "ReEQ"
 
 -- let's clear the built-in mapping for ReEQ first
 reaper.Fab_Clear(fxId)
 
 -- map first command
-command = 1 -- first encoder, 1..8 for encoders, 9-24 for push and buttons
+command = 1 -- first encoder, 1..8 for encoders, 9-24 for push and buttons, 33-64 for pots
 paramId = "Filter00 Frequency" -- 00 is a placeholder for selected band number
 control = 8 -- control type, 8 for forced continuous, 1 for direct/autodetect
 bands = 5 -- support for 5 bands, apparently 5 bands can be controlled via API in ReEQ
@@ -77,7 +78,7 @@ reaper.Fab_Map(fxId, 21, "-Filter00 Slope", 1, bands)
 reaper.Fab_Map(fxId, 22, "Filter00 Slope", 1, bands)
 
 -- Phew! Yikes!!! *sigh*
--- now we've succesfully re-created the built-in mapping for ReEQ
+-- now we've succesfully re-created the built-in mapping for ReEQ, apart from the pots
 
 -- but here it is with less explaining
 

@@ -767,3 +767,96 @@ TEST_F(ApiTest, SlowTurnsReachTheNextValueOfAParameterFoundByPosition)
     Do(1, 1);
     EXPECT_EQ(track->fxs[0]->parameters[0].value, 0.25);
 }
+
+static std::vector<FakeParameter> GetBands(const char* prefix, const char* suffix, int count)
+{
+    std::vector<FakeParameter> parameters;
+    for (int i = 1; i <= count; i++)
+    {
+        parameters.push_back({prefix + std::to_string(i) + suffix});
+    }
+    return parameters;
+}
+
+TEST_F(ApiTest, PotsControlTheFirstEightBandsOfAnEq)
+{
+    AddFakeFx(track, "VST3: Pro-Q 4 (FabFilter)", GetBands("Band ", " Gain", 24));
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(41, &fx, &parameter));
+    EXPECT_EQ(parameter, 0);
+    EXPECT_TRUE(Get(48, &fx, &parameter));
+    EXPECT_EQ(parameter, 7);
+    EXPECT_TRUE(Do(18, 127)); // the next band
+    EXPECT_TRUE(Get(41, &fx, &parameter));
+    EXPECT_EQ(parameter, 0);
+}
+
+TEST_F(ApiTest, PotsStopAtTheLastBand)
+{
+    AddFakeFx(track, "JS: ReEQ - Parametric Graphic Equalizer", GetBands("Filter", " Gain", 8));
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(45, &fx, &parameter));
+    EXPECT_EQ(parameter, 4);
+    EXPECT_FALSE(Get(46, &fx, &parameter));
+}
+
+TEST_F(ApiTest, FirstPotsRepeatTheEncodersOfAnFxWithoutBands)
+{
+    AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Ratio"}, {"Threshold"}});
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(33, &fx, &parameter));
+    EXPECT_EQ(parameter, 1);
+    EXPECT_TRUE(Get(34, &fx, &parameter));
+    EXPECT_EQ(parameter, 0);
+}
+
+TEST_F(ApiTest, ReEq2HasSixteenBandsAndReEqFive)
+{
+    AddFakeFx(track, "JS: ReEQ2 - Parametric Graphic Equalizer", GetBands("Filter", " Gain", 16));
+    AddFakeFx(track, "JS: ReEQ - Parametric Graphic Equalizer", GetBands("Filter", " Gain", 16));
+    int fx = -1;
+    int parameter = -1;
+    for (int i = 0; i < 20; i++)
+    {
+        EXPECT_TRUE(Do(18, 127));
+    }
+    EXPECT_TRUE(Get(2, &fx, &parameter));
+    EXPECT_EQ(parameter, 15);
+    EXPECT_TRUE(Do(26, 127)); // the second FX
+    for (int i = 0; i < 20; i++)
+    {
+        EXPECT_TRUE(Do(18, 127));
+    }
+    EXPECT_TRUE(Get(2, &fx, &parameter));
+    EXPECT_EQ(parameter, 4);
+}
+
+// Its slope is continuous, other than the one of Pro-Q 3.
+TEST_F(ApiTest, ButtonMovesTheSlopeOfProQ4ToTheNextUsualValue)
+{
+    AddFakeFx(
+        track,
+        "VST3: Pro-Q 4 (FabFilter)",
+        {
+            {"Band 1 Slope", 0.2}
+    }
+    );
+    EXPECT_TRUE(Do(22, 127));
+    EXPECT_NEAR(track->fxs[0]->parameters[0].value, 0.3, 1e-9); // 18 dB/oct
+}
+
+TEST_F(ApiTest, FirstPressTurnsOnAnUnusedBandOfReEq2)
+{
+    AddFakeFx(
+        track,
+        "JS: ReEQ2 - Parametric Graphic Equalizer",
+        {
+            {"Filter1 Mode", 0., 0., 2., 1., 1.}
+    }
+    );
+    EXPECT_TRUE(Do(9, 127));
+    EXPECT_EQ(track->fxs[0]->parameters[0].value, 2.);
+}
