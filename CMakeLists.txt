@@ -10,6 +10,7 @@ project(
         CXX
 )
 
+set(REAPER_TESTS ON)
 include(common/cmake/reaper-plugin.cmake)
 
 if(WIN32)
