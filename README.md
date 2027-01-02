@@ -18,7 +18,7 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 
 ### Installation and recommendations
 
-- Install platform specific library file into REAPER UserPlugins directory. See also the [system requirements](https://github.com/ak5k/reaper-common/blob/main/docs/system-requirements.md).
+- Install platform specific library file into REAPER UserPlugins directory.
 - Set hardware MIDI controller encoders to MIDI Relative. E.g. in X-Touch Mini, set Encoder minval to Relative1. With Akai MPK series (those with endless encoders) use INC/DEC2 mode.
 - Map corresponding MIDI controls to ReaFab actions. Encoders in Relative mode.
 - Use momentary buttons, which send a value when pressed and 0 when released. ReaFab ignores the 0.
@@ -57,3 +57,7 @@ ctest --preset linux -j
 ```
 
 The build installs the plug-in to your REAPER; add `-DCMAKE_INSTALL_PREFIX=<folder>` to the `cmake --preset` command to install it elsewhere. Quit REAPER before you build again on Windows.
+
+## System requirements
+
+See the [system requirements](https://github.com/ak5k/reaper-common/blob/main/docs/system-requirements.md) of the released files.
