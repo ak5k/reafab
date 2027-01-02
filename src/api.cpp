@@ -6,7 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include <reascript_vararg.hpp>
+#include <reascript_vararg.h>
 
 namespace reafab
 {
@@ -261,7 +261,7 @@ struct ApiFunction
      "-APIvararg_Fab_" #name, \
      (void*)(name),           \
      (void*)defstring_##name, \
-     (void*)&InvokeReaScriptAPI<&(name)>}
+     (void*)&ReaScript::Call<&(name)>}
 
 static const ApiFunction API_FUNCTIONS[] = {
     API_FUNCTION(Get),
