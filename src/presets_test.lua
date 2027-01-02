@@ -17,6 +17,7 @@ local plugins = {
   {"Pro-Q 3", "Pro-Q 3 (FabFilter)"},
   {"ReEQ", "JS: ReEQ/ReEQ.jsfx"},
   {"ReaComp", "ReaComp (Cockos)"},
+  {"ReaEQ", "ReaEQ (Cockos)", bands = 5},
   {"ReaGate", "ReaGate (Cockos)"},
   {"ReaLimit", "ReaLimit (Cockos)"},
   {"ReaXcomp", "ReaXcomp (Cockos)", bands = 4},

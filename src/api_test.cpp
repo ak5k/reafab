@@ -716,3 +716,54 @@ TEST_F(ApiTest, MappingsClearedByANestedCallAreSafe)
     EXPECT_EQ(parameter, 0);
     EXPECT_FALSE(Get(1, &fx, &parameter));
 }
+
+// As in ReaEQ, where the name has the type of the band
+TEST_F(ApiTest, ParameterIsFoundByItsPositionAmongSimilarNames)
+{
+    AddFakeFx(
+        track,
+        "My FX",
+        {{"Freq-Low Shelf"}, {"Gain-Low Shelf"}, {"Freq-Band 2"}, {"Gain-Band 2"}, {"Freq-High Pass 3"}}
+    );
+    int bands = 4;
+    ASSERT_TRUE(map(33, "Freq-*3", 1));
+    ASSERT_TRUE(Map("My FX", 1, "Freq-*00", 1, &bands, nullptr, nullptr, nullptr, nullptr));
+    ASSERT_TRUE(Map("My FX", 18, "band", 2, &bands, nullptr, nullptr, nullptr, nullptr));
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(33, &fx, &parameter));
+    EXPECT_EQ(parameter, 4);
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    EXPECT_EQ(parameter, 0);
+    ASSERT_TRUE(Do(18, 127));
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    EXPECT_EQ(parameter, 2);
+    track->fxs[0]->parameters[2].name = "Freq-High Shelf 2"; // the user changes the type
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    EXPECT_EQ(parameter, 2);
+    ASSERT_TRUE(map(33, "Freq-*4", 1));
+    EXPECT_FALSE(Get(33, &fx, &parameter));
+}
+
+TEST_F(ApiTest, ExactNameWinsOverAPosition)
+{
+    AddFakeFx(track, "My FX", {{"Gain"}, {"Gain 2"}, {"Gain*2"}});
+    ASSERT_TRUE(map(1, "Gain*2", 1));
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(1, &fx, &parameter));
+    EXPECT_EQ(parameter, 2);
+}
+
+TEST_F(ApiTest, SlowTurnsReachTheNextValueOfAParameterFoundByPosition)
+{
+    FakeParameter time = {"Time-A", 0., 0., 1., 0.5};
+    time.resolution = 0.25;
+    AddFakeFx(track, "My FX", {time});
+    double step = 0.125;
+    ASSERT_TRUE(Map("My FX", 1, "Time-*1", 8, nullptr, &step, nullptr, nullptr, nullptr));
+    Do(1, 1);
+    EXPECT_EQ(track->fxs[0]->parameters[0].value, 0.);
+    Do(1, 1);
+    EXPECT_EQ(track->fxs[0]->parameters[0].value, 0.25);
+}

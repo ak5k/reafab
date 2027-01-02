@@ -115,6 +115,14 @@ TEST_F(MonitorTest, ShowsEachMappingOnce)
     EXPECT_EQ(std::count(texts.begin(), texts.end(), "Output Level"), 1);
 }
 
+TEST_F(MonitorTest, ShowsTheNameOfAParameterFoundByPosition)
+{
+    AddFakeFx(AddFakeTrack("Bass"), "VST: ReaEQ (Cockos)", {{"Freq-Low Shelf"}, {"Freq-Band 2"}});
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    RunFakeFrame();
+    EXPECT_TRUE(isShown("Freq-Low Shelf"));
+}
+
 static void ClearTheMappings()
 {
     ((bool (*)(const char*))GetRegisteredApi("Clear"))(nullptr);

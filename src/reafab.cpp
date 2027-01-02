@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace reafab
@@ -178,11 +179,34 @@ std::string GetParameterName(const Selection& selection, const ControlTarget& ta
     return name;
 }
 
-static bool HasParameterName(const Selection& selection, int index, const std::string& name)
+static std::string GetNameAt(const Selection& selection, int index)
 {
     char text[512] = "";
     TrackFX_GetParamName(selection.track, selection.fx, index, text, sizeof(text));
-    return name == text;
+    return text;
+}
+
+// "Freq-*3" is the third parameter whose name starts with "Freq-", unless one has just this name. ReaEQ needs it, since
+// its names have the type of the band, which the user can change.
+static int SearchParameter(const Selection& selection, int count, const std::string& name)
+{
+    size_t star = name.rfind('*');
+    int position = star != std::string::npos ? atoi(name.c_str() + star + 1) : 0;
+    int matches = 0;
+    int found = -1;
+    for (int i = 0; i < count; i++)
+    {
+        std::string other = GetNameAt(selection, i);
+        if (other == name)
+        {
+            return i;
+        }
+        if (position > 0 && !other.compare(0, star, name, 0, star) && ++matches == position)
+        {
+            found = i;
+        }
+    }
+    return found;
 }
 
 int FindParameter(const Selection& selection, int command, const std::string& name)
@@ -193,28 +217,25 @@ int FindParameter(const Selection& selection, int command, const std::string& na
         && found.index < count
         && found.name == name
         && HasGuid(found.fx, selection.track, selection.fx)
-        && HasParameterName(selection, found.index, name))
+        && GetNameAt(selection, found.index) == name)
     {
         return found.index;
     }
 
-    for (int i = 0; i < count; i++)
+    int index = SearchParameter(selection, count, name);
+    if (index == -1 || (found.index == index && found.name == name && HasGuid(found.fx, selection.track, selection.fx)))
     {
-        if (!HasParameterName(selection, i, name))
-        {
-            continue;
-        }
-        const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
-        found = FoundParameter();
-        if (guid)
-        {
-            found.fx = *guid;
-            found.name = name;
-            found.index = i;
-        }
-        return i;
+        return index;
     }
-    return -1;
+    const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
+    found = FoundParameter();
+    if (guid)
+    {
+        found.fx = *guid;
+        found.name = name;
+        found.index = index;
+    }
+    return index;
 }
 
 static void

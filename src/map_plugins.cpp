@@ -117,6 +117,12 @@ static const BuiltInTarget BUILT_IN_TARGETS[] = {
     {"ReaComp", 17, "Auto Make Up Gain", CONTROL_DIRECT, 0, DEFAULT_STEP * 2, 1., false, 0., 0.},
     {"ReaComp", 18, "Auto Release", CONTROL_DIRECT, 0, DEFAULT_STEP * 2, 1., false, 0., 0.},
 
+    {"ReaEQ", 1, "Freq-*00", CONTROL_DIRECT, 8, DEFAULT_STEP * 2, 1., false, 0., 0.},
+    {"ReaEQ", 2, "Gain-*00", CONTROL_DIRECT, 8, DEFAULT_STEP * 2, 1., false, 0., 0.},
+    {"ReaEQ", 3, "BW-*00", CONTROL_DIRECT, 8, DEFAULT_STEP * 2, 1., false, 0., 0.},
+    {"ReaEQ", 17, "-band", CONTROL_BAND, 8, DEFAULT_STEP * 2, 1., false, 0., 0.},
+    {"ReaEQ", 18, "band", CONTROL_BAND, 8, DEFAULT_STEP * 2, 1., false, 0., 0.},
+
     {"ReaEQ (ReaPlugs Edition)", 1, "00-Freq", CONTROL_DIRECT, 8, DEFAULT_STEP * 2, 1., false, 0., 0.},
     {"ReaEQ (ReaPlugs Edition)", 2, "00-Gain", CONTROL_DIRECT, 8, DEFAULT_STEP * 2, 1., false, 0., 0.},
     {"ReaEQ (ReaPlugs Edition)", 3, "00-Q", CONTROL_DIRECT, 8, DEFAULT_STEP * 2, 1., false, 0., 0.},

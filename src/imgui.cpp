@@ -19,6 +19,13 @@ static std::string GetTargetText(const Selection& selection, int command)
     }
     ControlTarget target = *found;
     std::string text = GetParameterName(selection, target);
+    int index = text.find('*') != std::string::npos ? FindParameter(selection, command, text) : -1;
+    if (index != -1)
+    {
+        char name[512] = "";
+        TrackFX_GetParamName(selection.track, selection.fx, index, name, sizeof(name));
+        text = name;
+    }
     if (target.paramId.rfind('-', 0) == 0)
     {
         text = "-" + text;

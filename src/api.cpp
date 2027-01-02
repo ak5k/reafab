@@ -249,6 +249,8 @@ static const char* defstring_Map =
     "bands define, if target fx has multiple identical target bands. In this "
     "case, paramId must include 00 placeholder, e.g. \"Band 00 Gain\". The paramId "
     "of a band selector is only a label.\n"
+    "A * and a number in paramId find a parameter by its position among those whose names start with the same text, "
+    "e.g. \"Freq-*3\", or \"Freq-*00\" with bands.\n"
     "step overrides built-in default step of ~0.001 for continuous "
     "parameters.\n"
     "accel overrides built-in default control acceleration step of 1.0.\n"

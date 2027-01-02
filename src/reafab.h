@@ -40,7 +40,9 @@ enum ControlType
 class ControlTarget
 {
 public:
-    std::string paramId; // starts with "-" when the direction is reversed, and has "00" in place of the band
+    // Starts with "-" when the direction is reversed, has "00" in place of the band, and "*" before a position among
+    // the parameters whose names start with the same text
+    std::string paramId;
     int control{0};
     int bands{0};
     double step{DEFAULT_STEP};
@@ -85,7 +87,7 @@ public:
 // Returns false when no track is selected, or when it has no supported FX.
 bool GetSelection(Selection* selection);
 
-// The name of the parameter that the target controls now
+// The name of the parameter that the target controls now, or its position, as "Freq-*3"
 std::string GetParameterName(const Selection& selection, const ControlTarget& target);
 
 // Returns -1 when the FX has no such parameter.
