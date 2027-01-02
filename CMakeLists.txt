@@ -11,3 +11,10 @@ project(
 )
 
 include(common/cmake/reaper-plugin.cmake)
+
+if(WIN32)
+    # WDL's fopen() for UTF-8 paths
+    add_library(win32_utf8 STATIC "${WDL_DIR}/win32_utf8.c")
+    target_link_libraries(win32_utf8 PRIVATE WDL::WDL)
+    target_link_libraries(${PROJECT_NAME}_lib PRIVATE win32_utf8)
+endif()

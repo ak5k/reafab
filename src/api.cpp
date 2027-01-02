@@ -1,12 +1,14 @@
 #include "reafab.h"
 
-#include <ctime>
-#include <filesystem>
-#include <fstream>
 #include <math.h>
 #include <stdio.h>
+#include <time.h>
+
+#include <WDL/win32_utf8.h>
 
 #include <reascript_vararg.h>
+
+#define MAX_NUMBER 1e10 // either sign, for the numbers that scripts pass; larger than any value of a parameter
 
 namespace reafab
 {
@@ -57,33 +59,39 @@ static std::string GetLuaOption(double value, bool isGiven)
 
 static void Dump()
 {
-    std::time_t now = std::time(nullptr);
+    time_t now = time(nullptr);
     char name[80] = "";
     // NOLINTNEXTLINE(concurrency-mt-unsafe): REAPER runs this on the main thread
-    std::strftime(name, sizeof(name), "reafab_dump-%Y%m%d-%H%M%S.lua", std::localtime(&now));
+    strftime(name, sizeof(name), "reafab_dump-%Y%m%d-%H%M%S.lua", localtime(&now));
 
     // REAPER's paths are UTF-8.
-    std::ofstream file(std::filesystem::u8path(GetResourcePath()) / "Scripts" / name);
+    std::string path = std::string(GetResourcePath()) + "/Scripts/" + name;
+    std::string text;
     ControlTarget defaults;
     for (const std::pair<const std::string, Mapping>& mapping : controlMap)
     {
         for (const std::pair<const int, ControlTarget>& command : mapping.second)
         {
             const ControlTarget& target = command.second;
-            std::string line = "reaper.Fab_Map(" + GetLuaText(mapping.first);
-            line += ", " + std::to_string(command.first);
-            line += ", " + GetLuaText(target.paramId);
-            line += ", " + std::to_string(target.control);
-            line += ", " + GetLuaOption(target.bands, target.bands != defaults.bands);
-            line += ", " + GetLuaOption(target.step, target.step != defaults.step);
-            line += ", " + GetLuaOption(target.accel, target.accel != defaults.accel);
-            line += ", " + GetLuaOption(target.minval, target.hasMinimum);
-            line += ", " + GetLuaOption(target.maxval, target.hasMaximum);
-            file << line << ")\n";
+            text += "reaper.Fab_Map(" + GetLuaText(mapping.first);
+            text += ", " + std::to_string(command.first);
+            text += ", " + GetLuaText(target.paramId);
+            text += ", " + std::to_string(target.control);
+            text += ", " + GetLuaOption(target.bands, target.bands != defaults.bands);
+            text += ", " + GetLuaOption(target.step, target.step != defaults.step);
+            text += ", " + GetLuaOption(target.accel, target.accel != defaults.accel);
+            text += ", " + GetLuaOption(target.minval, target.hasMinimum);
+            text += ", " + GetLuaOption(target.maxval, target.hasMaximum);
+            text += ")\n";
         }
     }
-    file.close();
-    if (!file)
+    FILE* file = fopenUTF8(path.c_str(), "w");
+    bool isWritten = file && fputs(text.c_str(), file) >= 0;
+    if (file && fclose(file) != 0) // writes what is still in the buffer
+    {
+        isWritten = false;
+    }
+    if (!isWritten)
     {
         ShowConsoleMsg("ReaFab could not write the dump to REAPER's Scripts folder.\n");
     }
@@ -153,9 +161,9 @@ static const char* defstring_Clear =
     "Clears ReaFab control map, optionally based on matching idString. Returns "
     "true on success.";
 
-static bool IsMissingOrFinite(const double* number)
+static bool IsMissingOrInRange(const double* number)
 {
-    return !number || isfinite(*number);
+    return !number || fabs(*number) <= MAX_NUMBER;
 }
 
 static bool
@@ -178,10 +186,10 @@ Map(const char* fxId,
     {
         return false;
     }
-    if (!IsMissingOrFinite(stepInOptional)
-        || !IsMissingOrFinite(accelInOptional)
-        || !IsMissingOrFinite(minvalInOptional)
-        || !IsMissingOrFinite(maxvalInOptional))
+    if (!IsMissingOrInRange(stepInOptional)
+        || !IsMissingOrInRange(accelInOptional)
+        || !IsMissingOrInRange(minvalInOptional)
+        || !IsMissingOrInRange(maxvalInOptional))
     {
         return false;
     }

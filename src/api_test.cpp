@@ -338,10 +338,11 @@ TEST_F(ApiTest, AnFxThatMatchesTwoMappingsIsOneFx)
 // Returns the lines that Fab_Dump() writes. The folder needs a name of its own, since tests run at the same time.
 static std::vector<std::string> GetDump(const char* folderName)
 {
-    std::filesystem::path folder = std::filesystem::temp_directory_path() / folderName;
+    std::filesystem::path parent = std::filesystem::u8path("reafab_\xc3\xa4\xe6\x97\xa5"); // as in a user name
+    std::filesystem::path folder = std::filesystem::temp_directory_path() / parent / folderName;
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder / "Scripts");
-    fakeReaper.resourcePath = folder.string();
+    fakeReaper.resourcePath = folder.u8string();
     ((void (*)())GetRegisteredApi("Dump"))();
 
     std::vector<std::string> lines;
@@ -649,7 +650,7 @@ TEST_F(ApiTest, MapRefusesNumbersThatAreNotFiniteAndReversedLimits)
 {
     double number = 0.5;
     double smaller = 0.25;
-    for (double bad : {(double)NAN, (double)INFINITY})
+    for (double bad : {(double)NAN, (double)INFINITY, -(double)INFINITY, 1e300})
     {
         EXPECT_FALSE(Map("My FX", 1, "Gain", 1, nullptr, &bad, nullptr, nullptr, nullptr));
         EXPECT_FALSE(Map("My FX", 1, "Gain", 1, nullptr, nullptr, &bad, nullptr, nullptr));
@@ -657,6 +658,13 @@ TEST_F(ApiTest, MapRefusesNumbersThatAreNotFiniteAndReversedLimits)
         EXPECT_FALSE(Map("My FX", 1, "Gain", 1, nullptr, nullptr, nullptr, &number, &bad));
     }
     EXPECT_FALSE(Map("My FX", 1, "Gain", 6, nullptr, nullptr, nullptr, &number, &smaller));
+}
+
+TEST_F(ApiTest, DumpReportsThatItCannotWrite)
+{
+    fakeReaper.resourcePath = (std::filesystem::temp_directory_path() / "reafab_api_test_missing").u8string();
+    ((void (*)())GetRegisteredApi("Dump"))();
+    EXPECT_EQ(fakeHost.console, "ReaFab could not write the dump to REAPER's Scripts folder.\n");
 }
 
 static DoFunction nestedDo = nullptr;
