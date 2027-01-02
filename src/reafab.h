@@ -58,18 +58,6 @@ public:
 // Whether the target changes its parameter in the opposite direction
 bool IsReversed(const ControlTarget& target);
 
-class FxMapping
-{
-public:
-    std::string fxName;                       // a part of it
-    ControlTarget targets[COMMAND_COUNT + 1]; // by command
-};
-
-// The first fxMappingCount ones are in use, sorted by name. The others keep their memory, so that scripts can map and
-// clear without the heap. The longest name that has the command wins.
-extern std::vector<FxMapping> fxMappings;
-extern int fxMappingCount;
-
 // Finds the target or adds it. Valid until the mappings change.
 ControlTarget* AddControlTarget(const char* fxName, int command);
 
@@ -83,6 +71,7 @@ bool IsEncoder(int command);
 // All but the buttons that select the FX
 bool IsMappable(int command);
 
+// Adds the built-in mappings.
 void MapPlugins();
 
 // Null when there is none. Valid until the mappings change.
@@ -106,17 +95,14 @@ struct Selection
 // Returns false when no track is selected, or when it has no supported FX.
 bool GetSelection(Selection* selection);
 
-// The name of the parameter that the target controls now, or its position, as "Freq-*3". The target can be one in
-// fxMappings: this reads it before it calls REAPER.
+// The name of the parameter that the target controls now, or its position, as "Freq-*3". The target can be one of a
+// mapping: this reads it before it calls REAPER.
 void GetParameterName(const Selection& selection, const ControlTarget& target, char* nameOut, int size);
 
 // Returns -1 when the FX has no such parameter.
 int FindParameter(const Selection& selection, int command, const char* name);
 
 void ProcessCommand(int command, int val, int relmode = 1);
-
-// Forgets the selected FX, the bands and everything else that the commands remember.
-void ResetCommands();
 
 // Returns false when another copy of the plugin has the actions. This one then stays idle.
 bool Register();

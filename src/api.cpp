@@ -1,4 +1,4 @@
-#include "reafab.h"
+#include "state.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -12,14 +12,10 @@
 
 #define MAX_NUMBER 1e10 // either sign, for the numbers that scripts pass; larger than any value of a parameter
 
-// For about 100 characters for each mapping. The dump grows when it is not enough.
-#define RESERVED_DUMP_SIZE (512 * 1024)
-
 namespace reafab
 {
 
 static const ControlTarget DEFAULT_TARGET;
-static std::string dumpText; // Register() reserves it
 
 static bool Do(int command, int val) REALTIME_CHECKED
 {
@@ -90,7 +86,7 @@ static bool WriteDump()
     strftime(name, sizeof(name), "reafab_dump-%Y%m%d-%H%M%S.lua", localtime(&now));
     std::string path = std::string(GetResourcePath()) + "/Scripts/" + name; // in UTF-8
     FILE* file = fopenUTF8(path.c_str(), "w");
-    bool isWritten = file && fputs(dumpText.c_str(), file) >= 0;
+    bool isWritten = file && fputs(state->dumpText.c_str(), file) >= 0;
     if (file && fclose(file) != 0) // writes what is still in the buffer
     {
         isWritten = false;
@@ -100,27 +96,27 @@ static bool WriteDump()
 
 static void Dump() REALTIME_CHECKED
 {
-    dumpText.clear();
-    for (int i = 0; i < fxMappingCount; i++)
+    state->dumpText.clear();
+    for (int i = 0; i < state->fxMappingCount; i++)
     {
         for (int command = 1; command <= COMMAND_COUNT; command++)
         {
-            const ControlTarget& target = fxMappings[i].targets[command];
+            const ControlTarget& target = state->fxMappings[i].targets[command];
             if (target.control == 0)
             {
                 continue;
             }
-            dumpText += "reaper.Fab_Map(";
-            AppendLuaText(&dumpText, fxMappings[i].fxName);
-            AppendLuaNumber(&dumpText, command);
-            AppendLuaText(&dumpText, target.paramId);
-            AppendLuaNumber(&dumpText, target.control);
-            AppendLuaOption(&dumpText, target.bands, target.bands != DEFAULT_TARGET.bands);
-            AppendLuaOption(&dumpText, target.step, target.step != DEFAULT_TARGET.step);
-            AppendLuaOption(&dumpText, target.accel, target.accel != DEFAULT_TARGET.accel);
-            AppendLuaOption(&dumpText, target.minval, target.hasMinimum);
-            AppendLuaOption(&dumpText, target.maxval, target.hasMaximum);
-            dumpText += ")\n";
+            state->dumpText += "reaper.Fab_Map(";
+            AppendLuaText(&state->dumpText, state->fxMappings[i].fxName);
+            AppendLuaNumber(&state->dumpText, command);
+            AppendLuaText(&state->dumpText, target.paramId);
+            AppendLuaNumber(&state->dumpText, target.control);
+            AppendLuaOption(&state->dumpText, target.bands, target.bands != DEFAULT_TARGET.bands);
+            AppendLuaOption(&state->dumpText, target.step, target.step != DEFAULT_TARGET.step);
+            AppendLuaOption(&state->dumpText, target.accel, target.accel != DEFAULT_TARGET.accel);
+            AppendLuaOption(&state->dumpText, target.minval, target.hasMinimum);
+            AppendLuaOption(&state->dumpText, target.maxval, target.hasMaximum);
+            state->dumpText += ")\n";
         }
     }
     if (!WriteDump())
@@ -320,13 +316,10 @@ static const ApiFunction API_FUNCTIONS[] = {
     API_FUNCTION(Dump),
 };
 
-static int commandIds[COMMAND_COUNT] = {};
-static bool isRegistered = false;
-
 static bool OnAction(KbdSectionInfo*, int commandId, int val, int, int relmode, HWND) REALTIME_CHECKED
 {
     int command = 1;
-    while (command <= COMMAND_COUNT && commandIds[command - 1] != commandId)
+    while (command <= COMMAND_COUNT && state->commandIds[command - 1] != commandId)
     {
         command++;
     }
@@ -367,11 +360,11 @@ static bool RegisterAction(int command, bool isUnregistering)
     if (isUnregistering)
     {
         plugin_register("-custom_action", &action);
-        commandIds[index] = 0;
+        state->commandIds[index] = 0;
         return true;
     }
-    commandIds[index] = plugin_register("custom_action", &action);
-    if (commandIds[index] != 0)
+    state->commandIds[index] = plugin_register("custom_action", &action);
+    if (state->commandIds[index] != 0)
     {
         return true;
     }
@@ -388,6 +381,7 @@ static bool RegisterAction(int command, bool isUnregistering)
 
 bool Register()
 {
+    state = std::make_unique<State>();
     for (int command = 1; command <= COMMAND_COUNT; command++)
     {
         if (RegisterAction(command, false))
@@ -398,6 +392,7 @@ bool Register()
         {
             RegisterAction(command, true);
         }
+        state.reset();
         return false;
     }
     plugin_register("hookcommand2", (void*)OnAction);
@@ -408,15 +403,12 @@ bool Register()
         plugin_register(api.varargName + 1, api.vararg);
     }
     MapPlugins();
-    ResetCommands();
-    dumpText.reserve(RESERVED_DUMP_SIZE);
-    isRegistered = true;
     return true;
 }
 
 void Unregister()
 {
-    if (!isRegistered)
+    if (!state)
     {
         return;
     }
@@ -431,7 +423,7 @@ void Unregister()
     {
         RegisterAction(command, true);
     }
-    isRegistered = false;
+    state.reset();
 }
 
 } // namespace reafab

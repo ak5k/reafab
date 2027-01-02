@@ -1,4 +1,4 @@
-#include "reafab.h"
+#include "state.h"
 
 #include <algorithm>
 #include <math.h>
@@ -12,39 +12,8 @@ namespace reafab
 // Part of the range. Many plugins keep 32-bit numbers, so a value comes back slightly different.
 #define VALUE_TOLERANCE 1e-5
 
-// More FX than anyone changes the band of while REAPER runs. The list grows when it is not enough.
-#define RESERVED_BAND_COUNT 1024
-
 // The index of the parameter in FabFilter Pro-G
 #define PRO_G_STYLE 5
-
-struct FxBand
-{
-    GUID fx;
-    int band;
-};
-
-// The parameter that a command controlled last, which saves asking for the names of hundreds of others
-class FoundParameter
-{
-public:
-    GUID fx{};
-    std::string name;
-    std::string nameInFx; // another one when the name is a position
-    int count{0};         // of the parameters of the FX, since a new one can move the positions
-    int index{-1};
-    double value{0}; // after the last change, which the plugin may have rounded
-    double cutOff{0};
-};
-
-// Commands must not use the heap, so ResetCommands() reserves these.
-static std::vector<FxBand> fxBands;
-static FoundParameter foundParameters[COMMAND_COUNT + 1]; // by command
-static ControlTarget currentTarget;                       // of the running command
-static MediaTrack* previousTrack = nullptr;               // only compared
-static int selectedSlot = 0;                              // among the supported FX
-static bool isChainHidden = false;
-static bool isBusy = false;
 
 bool IsEncoder(int command)
 {
@@ -76,9 +45,9 @@ const ControlTarget* FindControlTarget(const char* fxName, int command)
     {
         return nullptr;
     }
-    for (int i = 0; i < fxMappingCount; i++)
+    for (int i = 0; i < state->fxMappingCount; i++)
     {
-        const FxMapping& mapping = fxMappings[i];
+        const FxMapping& mapping = state->fxMappings[i];
         if (mapping.targets[command].control == 0
             || (found && mapping.fxName.size() <= foundLength)
             || !strstr(fxName, mapping.fxName.c_str()))
@@ -108,9 +77,9 @@ int GetSupportedFxs(MediaTrack* track, int* fxsOut, int maxCount)
     {
         char name[NAME_SIZE] = "";
         GetFxName(track, i, name, sizeof(name));
-        for (int j = 0; j < fxMappingCount; j++)
+        for (int j = 0; j < state->fxMappingCount; j++)
         {
-            if (strstr(name, fxMappings[j].fxName.c_str()))
+            if (strstr(name, state->fxMappings[j].fxName.c_str()))
             {
                 fxsOut[found++] = i;
                 break;
@@ -133,7 +102,7 @@ bool GetSelection(Selection* selection)
     {
         return false;
     }
-    selection->fx = fxs[selectedSlot < count ? selectedSlot : 0];
+    selection->fx = fxs[state->selectedSlot < count ? state->selectedSlot : 0];
     GetFxName(selection->track, selection->fx, selection->fxName, sizeof(selection->fxName));
     return true;
 }
@@ -141,7 +110,7 @@ bool GetSelection(Selection* selection)
 static int* FindBand(const Selection& selection)
 {
     const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
-    for (FxBand& fxBand : fxBands)
+    for (FxBand& fxBand : state->fxBands)
     {
         if (guid && !memcmp(&fxBand.fx, guid, sizeof(GUID)))
         {
@@ -161,8 +130,8 @@ static void ChangeBand(const Selection& selection, int bandCount, int change)
         {
             return;
         }
-        fxBands.push_back({*guid, 1});
-        band = &fxBands.back().band;
+        state->fxBands.push_back({*guid, 1});
+        band = &state->fxBands.back().band;
     }
     *band = std::min(std::max(*band + change, 1), std::max(1, bandCount));
 }
@@ -228,7 +197,7 @@ static int SearchParameter(const Selection& selection, int count, const char* na
 int FindParameter(const Selection& selection, int command, const char* name)
 {
     int count = TrackFX_GetNumParams(selection.track, selection.fx);
-    FoundParameter& found = foundParameters[command];
+    FoundParameter& found = state->foundParameters[command];
     char nameInFx[NAME_SIZE] = "";
     if (found.index >= 0
         && found.count == count
@@ -365,12 +334,12 @@ static void ShowFxChain(const Selection& selection)
     {
         TrackFX_Show(selection.track, selection.fx, 0);
         TrackFX_Show(selection.track, selection.fx, 2);
-        isChainHidden = true;
+        state->isChainHidden = true;
     }
     else
     {
         TrackFX_Show(selection.track, selection.fx, 1);
-        isChainHidden = false;
+        state->isChainHidden = false;
     }
 }
 
@@ -403,8 +372,8 @@ static void RunCommand(int command, int change)
         {
             return;
         }
-        selectedSlot = slot;
-        previousTrack = track;
+        state->selectedSlot = slot;
+        state->previousTrack = track;
         if (GetSelection(&selection))
         {
             ShowFxChain(selection);
@@ -416,10 +385,10 @@ static void RunCommand(int command, int change)
     {
         return;
     }
-    if (selection.track != previousTrack)
+    if (selection.track != state->previousTrack)
     {
-        previousTrack = selection.track;
-        if (!isChainHidden)
+        state->previousTrack = selection.track;
+        if (!state->isChainHidden)
         {
             TrackFX_Show(selection.track, selection.fx, 1);
         }
@@ -430,50 +399,33 @@ static void RunCommand(int command, int change)
     {
         return;
     }
-    currentTarget = *found; // isBusy prevents a nested use
-    if (IsReversed(currentTarget))
+    state->currentTarget = *found; // isBusy prevents a nested use
+    if (IsReversed(state->currentTarget))
     {
         change = -change;
     }
-    if (currentTarget.control == CONTROL_BAND)
+    if (state->currentTarget.control == CONTROL_BAND)
     {
-        ChangeBand(selection, currentTarget.bands, change < 0 ? -1 : 1);
+        ChangeBand(selection, state->currentTarget.bands, change < 0 ? -1 : 1);
         return;
     }
     char name[NAME_SIZE] = "";
-    GetParameterName(selection, currentTarget, name, sizeof(name));
+    GetParameterName(selection, state->currentTarget, name, sizeof(name));
     int index = FindParameter(selection, command, name);
     if (index != -1)
     {
-        ControlParameter(selection, currentTarget, index, change, &foundParameters[command]);
+        ControlParameter(selection, state->currentTarget, index, change, &state->foundParameters[command]);
     }
 }
 
 void ProcessCommand(int command, int val, int relmode)
 {
-    if (isBusy)
+    if (state->isBusy)
     {
         return;
     }
-    isBusy = true;
+    state->isBusy = true;
     RunCommand(command, IsEncoder(command) ? GetChange(val, relmode) : 1);
-    isBusy = false;
-}
-
-void ResetCommands()
-{
-    fxBands.clear();
-    fxBands.reserve(RESERVED_BAND_COUNT);
-    for (FoundParameter& found : foundParameters)
-    {
-        found = FoundParameter();
-        found.name.reserve(NAME_SIZE);
-        found.nameInFx.reserve(NAME_SIZE);
-    }
-    currentTarget = ControlTarget();
-    currentTarget.paramId.reserve(NAME_SIZE);
-    previousTrack = nullptr;
-    selectedSlot = 0;
-    isChainHidden = false;
+    state->isBusy = false;
 }
 } // namespace reafab
