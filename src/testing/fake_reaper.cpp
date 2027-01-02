@@ -110,12 +110,16 @@ static bool FakeTrackFX_GetNamedConfigParm(MediaTrack* track, int fxIndex, const
     {
         ADD_FAILURE() << "The fake doesn't model the FX value " << name;
     }
-    return fx && CopyText(fx->name, textOut, size);
+    return fx && fakeReaper.hasOriginalName && CopyText(fx->name, textOut, size);
 }
 
 static bool FakeTrackFX_GetFormattedParamValue(MediaTrack* track, int fxIndex, int index, char* textOut, int size)
 {
     FakeParameter* parameter = FindParameter(track, fxIndex, index);
+    if (fakeReaper.onFxChange)
+    {
+        fakeReaper.onFxChange();
+    }
     return parameter && CopyText(parameter->shownValue, textOut, size);
 }
 

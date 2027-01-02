@@ -8,20 +8,22 @@ namespace reafab
 static ImGui_Context* ctx = nullptr;
 static int imguiActionId = 0;
 static bool isMonitorRunning = false;
+static bool isWaitingForReaImGui = false;
 
 static std::string GetTargetText(const Selection& selection, int command)
 {
-    const ControlTarget* target = FindControlTarget(selection.fxName, command);
-    if (!target)
+    const ControlTarget* found = FindControlTarget(selection.fxName, command);
+    if (!found)
     {
         return "";
     }
-    std::string text = GetParameterName(selection, *target);
-    if (target->paramId.rfind('-', 0) == 0)
+    ControlTarget target = *found;
+    std::string text = GetParameterName(selection, target);
+    if (target.paramId.rfind('-', 0) == 0)
     {
         text = "-" + text;
     }
-    switch (target->control)
+    switch (target.control)
     {
     case CONTROL_INVERT:
         return "(invert)" + text;
@@ -49,7 +51,7 @@ static void ImGuiFrame()
     ImGui_Text(ctx, ("track " + std::to_string(trackNumber) + ": " + trackName).c_str());
     ImGui_Text(ctx, ("fx: " + selection.fxName).c_str());
 
-    if (!ImGui_BeginTable(ctx, "table1", 9))
+    if (!ImGui_BeginTable(ctx, "table1", ENCODER_COUNT + 1))
     {
         return;
     }
@@ -59,17 +61,17 @@ static void ImGuiFrame()
         ImGui_TableNextRow(ctx);
         ImGui_TableSetColumnIndex(ctx, 0);
         ImGui_Text(ctx, rowNames[row]);
-        for (int column = 1; column < 9; column++)
+        for (int column = 1; column <= ENCODER_COUNT; column++)
         {
             ImGui_TableSetColumnIndex(ctx, column);
-            ImGui_Text(ctx, GetTargetText(selection, (row * 8) + column).c_str());
+            ImGui_Text(ctx, GetTargetText(selection, (row * ENCODER_COUNT) + column).c_str());
         }
     }
     ImGui_TableNextRow(ctx);
     ImGui_TableSetColumnIndex(ctx, 0);
     ImGui_Text(ctx, "b9-16: ");
     std::vector<int> fxs = GetSupportedFxs(selection.track);
-    for (int column = 1; column < 9; column++)
+    for (int column = 1; column <= ENCODER_COUNT; column++)
     {
         ImGui_TableSetColumnIndex(ctx, column);
         std::string text = "fx" + std::to_string(column);
@@ -133,18 +135,46 @@ static bool ImGuiCommandHook(KbdSectionInfo*, int command, int, int, int, HWND)
 
 static custom_action_register_t monitorAction = {0, "AK5K_REAFAB_MONITOR", "ReaFab Monitor", nullptr};
 
-void RegisterImGui()
+static void RegisterMonitorAction()
 {
-    if (!ImGui_GetVersion) // ReaImGui is not installed
+    imguiActionId = plugin_register("custom_action", &monitorAction);
+    if (imguiActionId == 0)
     {
+        ShowConsoleMsg("ReaFab Monitor is not available: the action AK5K_REAFAB_MONITOR exists already.\n");
         return;
     }
-    imguiActionId = plugin_register("custom_action", &monitorAction);
     plugin_register("hookcommand2", (void*)ImGuiCommandHook);
+}
+
+static void OnStartupFinished()
+{
+    plugin_register("-timer", (void*)OnStartupFinished);
+    isWaitingForReaImGui = false;
+    if (ImGui_GetVersion) // otherwise ReaImGui is not installed
+    {
+        RegisterMonitorAction();
+    }
+}
+
+void RegisterImGui()
+{
+    if (ImGui_GetVersion)
+    {
+        RegisterMonitorAction();
+        return;
+    }
+    // REAPER may load ReaImGui after ReaFab. Timers run when all extensions are loaded.
+    isWaitingForReaImGui = true;
+    plugin_register("timer", (void*)OnStartupFinished);
 }
 
 void UnregisterImGui()
 {
+    if (isWaitingForReaImGui)
+    {
+        plugin_register("-timer", (void*)OnStartupFinished);
+        isWaitingForReaImGui = false;
+    }
     if (imguiActionId == 0)
     {
         return;

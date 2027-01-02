@@ -14,6 +14,11 @@ protected:
         AddFakeFx(AddFakeTrack("Vocals"), "VST3: Pro-Q 3 (FabFilter)", {{"Band 1 Gain"}});
     }
 
+    void TearDown() override
+    {
+        UnloadFakePlugin();
+    }
+
     static bool isShown(const char* text)
     {
         const std::vector<std::string>& texts = fakeReaper.monitorTexts;
@@ -30,7 +35,6 @@ TEST_F(MonitorTest, ShowsTheMappingsOfTheSelectedFx)
     EXPECT_TRUE(isShown("Band 1 Gain"));
     EXPECT_TRUE(isShown("(invert)Band 1 Gain"));
     EXPECT_TRUE(isShown("fx1: VST3: Pro-Q 3 (FabFilter)"));
-    UnloadFakePlugin();
 }
 
 TEST_F(MonitorTest, ClosingTheWindowStopsTheTimer)
@@ -42,7 +46,6 @@ TEST_F(MonitorTest, ClosingTheWindowStopsTheTimer)
     RunFakeFrame();
     EXPECT_EQ(CountFakeRegistrations("timer"), 0);
     EXPECT_EQ(fakeReaper.imGuiContextCount, 0);
-    UnloadFakePlugin();
 }
 
 TEST_F(MonitorTest, StartingItTwiceBeforeItOpensRegistersOneTimer)
@@ -50,7 +53,6 @@ TEST_F(MonitorTest, StartingItTwiceBeforeItOpensRegistersOneTimer)
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     EXPECT_EQ(CountFakeRegistrations("timer"), 1);
-    UnloadFakePlugin();
 }
 
 TEST_F(MonitorTest, UnloadUnregistersEverythingWhileTheMonitorIsOpen)
@@ -72,7 +74,6 @@ TEST_F(MonitorTest, ShowingAnFxDoesNotChangeItsBand)
     int parameter = -1;
     EXPECT_TRUE(((bool (*)(int, int*, int*))GetRegisteredApi("Get"))(2, &fx, &parameter));
     EXPECT_EQ(parameter, 0);
-    UnloadFakePlugin();
 }
 
 TEST_F(MonitorTest, ClosesWithoutTheFunctionThatNewReaImGuiLacks)
@@ -82,7 +83,6 @@ TEST_F(MonitorTest, ClosesWithoutTheFunctionThatNewReaImGuiLacks)
     fakeReaper.isMonitorOpen = false;
     RunFakeFrame();
     EXPECT_EQ(CountFakeRegistrations("timer"), 0);
-    UnloadFakePlugin();
 }
 
 TEST_F(MonitorTest, ReplacesAContextThatReaImGuiDropped)
@@ -92,7 +92,6 @@ TEST_F(MonitorTest, ReplacesAContextThatReaImGuiDropped)
     fakeReaper.isImGuiContextValid = false;
     RunFakeFrame();
     EXPECT_TRUE(isShown("Band 1 Gain"));
-    UnloadFakePlugin();
 }
 
 TEST_F(MonitorTest, ShowsEachMappingOnce)
@@ -114,5 +113,55 @@ TEST_F(MonitorTest, ShowsEachMappingOnce)
     RunFakeFrame();
     const std::vector<std::string>& texts = fakeReaper.monitorTexts;
     EXPECT_EQ(std::count(texts.begin(), texts.end(), "Output Level"), 1);
+}
+
+static void ClearTheMappings()
+{
+    ((bool (*)(const char*))GetRegisteredApi("Clear"))(nullptr);
+}
+
+TEST_F(MonitorTest, MappingsClearedWhileItDrawsAreSafe)
+{
+    FakeParameter value = {"Value"};
+    AddFakeFx(AddFakeTrack("Drums"), "VST3: Pro-G (FabFilter)", {value, value, value, value, value, value});
+    fakeReaper.onFxChange = ClearTheMappings;
+    RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
+    RunFakeFrame();
+    EXPECT_TRUE(isShown("Threshold"));
+    EXPECT_FALSE(isShown("Ratio"));
+}
+
+// REAPER loads the extensions in the order of the folder, which isn't sorted on Linux.
+TEST(MonitorActionTest, AppearsWhenReaImGuiIsLoadedAfterReaFab)
+{
+    ResetFakeReaper();
+    ASSERT_EQ(LoadFakePlugin(), 1);
+    EXPECT_EQ(FindFakeAction("AK5K_REAFAB_MONITOR"), 0);
+    fakeReaper.hasImGui = true;
+    RunFakeFrame();
+    EXPECT_NE(FindFakeAction("AK5K_REAFAB_MONITOR"), 0);
+    EXPECT_EQ(CountFakeRegistrations("timer"), 0);
     UnloadFakePlugin();
+    EXPECT_TRUE(fakeHost.registrations.empty());
+}
+
+TEST(MonitorActionTest, IsMissingWithoutReaImGui)
+{
+    ResetFakeReaper();
+    ASSERT_EQ(LoadFakePlugin(), 1);
+    RunFakeFrame();
+    EXPECT_EQ(FindFakeAction("AK5K_REAFAB_MONITOR"), 0);
+    EXPECT_EQ(CountFakeRegistrations("timer"), 0);
+    UnloadFakePlugin();
+}
+
+TEST(MonitorActionTest, SaysSoWhenTheActionExistsAlready)
+{
+    ResetFakeReaper();
+    fakeReaper.hasImGui = true;
+    fakeHost.registrations.push_back({"custom_action", nullptr, "AK5K_REAFAB_MONITOR", "ReaFab Monitor", 40000});
+    EXPECT_EQ(LoadFakePlugin(), 1);
+    EXPECT_NE(fakeHost.console.find("AK5K_REAFAB_MONITOR"), std::string::npos) << fakeHost.console;
+    UnloadFakePlugin();
+    EXPECT_EQ(fakeHost.registrations.size(), 1u);
 }

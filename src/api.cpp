@@ -100,7 +100,9 @@ static const char* defstring_Do =
     "parameter (command) is ReaFab command number, e.g. 3 for 3rd encoder "
     "rotation. Second parameter (val) is MIDI CC Relative value. Value 1 is "
     "increment of 1, 127 is decrement of 1. 2 is inc 2, 126 is dec 2 and so "
-    "on. For button press (commands 9-32) a value of 127 is recommended.";
+    "on. For button press (commands 9-32) a value of 127 is recommended. "
+    "Returns false if command or val is out of range, otherwise true, also when "
+    "there is nothing to control.";
 
 static bool Get(int command, int* fxOut, int* paramOut)
 {
@@ -109,15 +111,16 @@ static bool Get(int command, int* fxOut, int* paramOut)
     {
         return false;
     }
-    const ControlTarget* target = FindControlTarget(selection.fxName, command);
-    if (!target)
+    const ControlTarget* found = FindControlTarget(selection.fxName, command);
+    if (!found)
     {
         return false;
     }
+    ControlTarget target = *found;
     int index = -1;
-    if (target->control != CONTROL_BAND)
+    if (target.control != CONTROL_BAND)
     {
-        index = FindParameter(selection, command, GetParameterName(selection, *target));
+        index = FindParameter(selection, command, GetParameterName(selection, target));
         if (index == -1)
         {
             return false;
@@ -247,7 +250,8 @@ static const char* defstring_Map =
     "accel overrides built-in default control acceleration step of 1.0.\n"
     "minval & maxval override default detected target param value range.\n"
     "Prefixing paramId with \"-\" reverses direction; useful for creating "
-    "separate next/previous mappings for bands or list type value navigation.";
+    "separate next/previous mappings for bands or list type value navigation.\n"
+    "Returns false if an argument is not valid.";
 
 struct ApiFunction
 {

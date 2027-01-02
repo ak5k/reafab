@@ -2,7 +2,6 @@
 
 #include <testing/fake_plugin_host.h>
 
-#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -65,7 +64,10 @@ struct FakeReaper
     int openWindowCount = 0;   // windows and tables that still need their End call
     std::vector<std::string> monitorTexts;
 
-    // Called while an FX window opens or a parameter changes, as REAPER lets timers and other extensions run then
+    bool hasOriginalName = true; // not before REAPER 6.79
+
+    // Called while an FX opens its window, changes a parameter or writes a value as text, as REAPER lets timers and
+    // other extensions run then
     void (*onFxChange)() = nullptr;
 };
 

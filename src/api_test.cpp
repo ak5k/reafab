@@ -6,7 +6,6 @@
 #include <locale.h>
 #include <math.h>
 #include <memory>
-#include <stdio.h>
 #include <string>
 #include <string.h>
 
@@ -336,13 +335,32 @@ TEST_F(ApiTest, AnFxThatMatchesTwoMappingsIsOneFx)
     EXPECT_EQ(track->shownFx, 1);
 }
 
-// Runs the lines of the dump as REAPER does with the Lua file, as far as Fab_Map() needs it.
-TEST_F(ApiTest, DumpWritesOneMappingPerLine)
+// Returns the lines that Fab_Dump() writes. The folder needs a name of its own, since tests run at the same time.
+static std::vector<std::string> GetDump(const char* folderName)
 {
-    std::filesystem::path folder = std::filesystem::temp_directory_path() / "reafab_api_test_dump";
+    std::filesystem::path folder = std::filesystem::temp_directory_path() / folderName;
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder / "Scripts");
     fakeReaper.resourcePath = folder.string();
+    ((void (*)())GetRegisteredApi("Dump"))();
+
+    std::vector<std::string> lines;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder / "Scripts"))
+    {
+        std::ifstream file(entry.path());
+        EXPECT_TRUE(file.is_open());
+        std::string line;
+        while (std::getline(file, line))
+        {
+            lines.push_back(line);
+        }
+    }
+    std::filesystem::remove_all(folder);
+    return lines;
+}
+
+TEST_F(ApiTest, DumpWritesOneMappingPerLine)
+{
     ASSERT_TRUE(Clear(""));
     double step = 0.25;
     AddFakeFx(track, "My FX", {{"Gain"}});
@@ -354,30 +372,27 @@ TEST_F(ApiTest, DumpWritesOneMappingPerLine)
     double zero = 0.;
     ASSERT_TRUE(Map("My FX", 2, "Say \"Hi\" \\", 1, nullptr, &step, nullptr, &zero, nullptr));
 
-    // NOLINTBEGIN(concurrency-mt-unsafe): nothing else runs here
-    bool hasCommaLocale = setlocale(LC_NUMERIC, "fi-FI") || setlocale(LC_NUMERIC, "fi_FI.UTF-8");
-    ((void (*)())GetRegisteredApi("Dump"))();
-    if (hasCommaLocale)
-    {
-        setlocale(LC_NUMERIC, "C");
-    }
-    // NOLINTEND(concurrency-mt-unsafe)
-
-    std::vector<std::string> lines;
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder / "Scripts"))
-    {
-        std::ifstream file(entry.path());
-        ASSERT_TRUE(file.is_open());
-        std::string line;
-        while (std::getline(file, line))
-        {
-            lines.push_back(line);
-        }
-    }
-    std::filesystem::remove_all(folder);
+    std::vector<std::string> lines = GetDump("reafab_api_test_dump");
     ASSERT_EQ(lines.size(), 2u);
     EXPECT_EQ(lines[0], "reaper.Fab_Map(\"My FX\", 1, \"Gain\", 1, nil, nil, nil, nil, nil)");
     EXPECT_EQ(lines[1], "reaper.Fab_Map(\"My FX\", 2, \"Say \\\"Hi\\\" \\\\\", 1, nil, 0.25, nil, 0, nil)");
+}
+
+TEST_F(ApiTest, DumpWritesADotInNumbersWhereTheSystemHasAComma)
+{
+    ASSERT_TRUE(Clear(""));
+    double step = 0.25;
+    ASSERT_TRUE(Map("My FX", 1, "Gain", 1, nullptr, &step, nullptr, nullptr, nullptr));
+    // NOLINTBEGIN(concurrency-mt-unsafe): nothing else runs here
+    if (!setlocale(LC_NUMERIC, "fi-FI") && !setlocale(LC_NUMERIC, "fi_FI.UTF-8"))
+    {
+        GTEST_SKIP() << "This system has no Finnish locale.";
+    }
+    std::vector<std::string> lines = GetDump("reafab_api_test_comma");
+    setlocale(LC_NUMERIC, "C");
+    // NOLINTEND(concurrency-mt-unsafe)
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0], "reaper.Fab_Map(\"My FX\", 1, \"Gain\", 1, nil, 0.25, nil, nil, nil)");
 }
 
 TEST_F(ApiTest, FxCommandsSelectTheFxOfTheOtherCommands)
@@ -490,6 +505,15 @@ TEST_F(ApiTest, ReloadedPluginStartsAgainWithTheFirstFxAndBand)
     EXPECT_TRUE(Get(2, &fx, &parameter));
     EXPECT_EQ(fx, 0);
     EXPECT_EQ(parameter, 0);
+}
+
+TEST_F(ApiTest, OldReaperFindsTheFxByTheNameThatItShows)
+{
+    fakeReaper.hasOriginalName = false;
+    AddFakeFx(track, "VST: ReaComp (Cockos)", {{"Threshold"}});
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(1, &fx, &parameter));
 }
 
 TEST_F(ApiTest, FxButtonWithoutAnFxChangesNothing)
@@ -637,14 +661,21 @@ TEST_F(ApiTest, MapRefusesNumbersThatAreNotFiniteAndReversedLimits)
 
 static DoFunction nestedDo = nullptr;
 static GetFunction nestedGet = nullptr;
+static ClearFunction nestedClear = nullptr;
 
 static void CallThePluginAgain()
 {
+    fakeReaper.onFxChange = nullptr;
     int fx = -1;
     int parameter = -1;
-    fakeReaper.selectedTrack = nullptr;
     nestedGet(1, &fx, &parameter);
     nestedDo(1, 1);
+    fakeReaper.selectedTrack = nullptr;
+}
+
+static void ClearTheMappings()
+{
+    nestedClear(nullptr);
 }
 
 TEST_F(ApiTest, NestedCallsFromReaperAreSafe)
@@ -663,7 +694,17 @@ TEST_F(ApiTest, NestedCallsFromReaperAreSafe)
     fakeReaper.onFxChange = CallThePluginAgain;
     EXPECT_TRUE(Do(1, 1)); // opens the FX window, too
     EXPECT_EQ(fx->parameters[0].value, 0.75);
-    fakeReaper.selectedTrack = track;
-    EXPECT_TRUE(Do(25, 127));
-    fakeReaper.onFxChange = nullptr;
+}
+
+TEST_F(ApiTest, MappingsClearedByANestedCallAreSafe)
+{
+    FakeParameter value = {"Value"};
+    AddFakeFx(track, "VST3: Pro-G (FabFilter)", {{"Threshold"}, value, value, value, value, value});
+    nestedClear = Clear;
+    fakeReaper.onFxChange = ClearTheMappings;
+    int fx = -1;
+    int parameter = -1;
+    EXPECT_TRUE(Get(1, &fx, &parameter)); // asks the FX for its style
+    EXPECT_EQ(parameter, 0);
+    EXPECT_FALSE(Get(1, &fx, &parameter));
 }
