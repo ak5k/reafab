@@ -45,12 +45,12 @@ static bool isBusy = false;
 bool IsEncoder(int command)
 {
     return (command >= 1 && command <= ENCODER_COUNT)
-        || (command >= FIRST_GRID_ENCODER && command < FIRST_GRID_ENCODER + GRID_ENCODER_COUNT);
+        || (command >= FIRST_ENCODER2 && command < FIRST_ENCODER2 + ENCODER2_COUNT);
 }
 
 bool IsMappable(int command)
 {
-    return command >= 1 && command <= COMMAND_COUNT && (command < FIRST_FX_COMMAND || command >= FIRST_GRID_ENCODER);
+    return command >= 1 && command <= COMMAND_COUNT && (command < FIRST_FX_COMMAND || command >= FIRST_ENCODER2);
 }
 
 static bool HasGuid(const GUID& guid, MediaTrack* track, int fx)

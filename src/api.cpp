@@ -109,7 +109,7 @@ static const char* defstring_Do =
     "rotation. Second parameter (val) is MIDI CC Relative value. Value 1 is "
     "increment of 1, 127 is decrement of 1. 2 is inc 2, 126 is dec 2 and so "
     "on. For button press (commands 9-32) a value of 127 is recommended. "
-    "Commands 33-64 are the encoders of the grid. "
+    "Commands 33-64 are Encoder2 1-32. "
     "Returns false if command or val is out of range, otherwise true, also when "
     "there is nothing to control.";
 
@@ -242,7 +242,7 @@ static const char* defstring_Map =
     "minvalInOptional,maxvalInOptional\0"
     "Creates control mapping for ReaFab command.\n"
     "fxId e.g. \"ReaComp\".\n"
-    "command 1-8 for encoders, 9-24 for buttons, 33-64 for the grid of 32 encoders.\n"
+    "command 1-8 for encoders, 9-24 for buttons, 33-64 for Encoder2 1-32.\n"
     "paramId e.g. \"Ratio\".\n"
     "control 1 = direct, 2 = band selector, 3 = cycle, 4 = invert, 5 = force "
     "toggle, 6 = force range, 7 = 5 and 6, 8 = force continuous.\n"
@@ -321,9 +321,9 @@ static bool RegisterAction(int command, bool isUnregistering)
     char name[64] = "";
     int index = command - 1;
     snprintf(id, sizeof(id), "AK5K_REAFAB%d", command);
-    if (command >= FIRST_GRID_ENCODER)
+    if (command >= FIRST_ENCODER2)
     {
-        snprintf(name, sizeof(name), "ReaFab Grid Encoder %d", command - FIRST_GRID_ENCODER + 1);
+        snprintf(name, sizeof(name), "ReaFab Encoder2 %d", command - FIRST_ENCODER2 + 1);
     }
     else
     {

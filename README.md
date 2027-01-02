@@ -6,7 +6,7 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 
 - 8 encoders, 24 buttons. MIDI Relative mode for instant pickup without need for parameter feedback or soft pickup, and for wide hardware support. Last 8 buttons function as plugin selectors; "1st, 2nd, 3rd etc supported plugin".
 - Hopefully sensible defaults for some common plugins. ReaFab should be able to deliver OOTB console type EQing experience with ReEQ, ReEQ 2 and FabFilter Pro-Q 3 and 4 (with band dynamics too).
-- A grid of 32 encoders, in 4 rows of 8, controls the bands 1 to 8 of an EQ at once, with a column for each band. On plugins without bands, the first row repeats the encoders 1 to 8, and some have more parameters in the other rows, such as the side chain EQ of FabFilter Pro-C 3. See [32 encoders](#32-encoders).
+- Encoder2 is a second set of 32 encoders, in 4 rows of 8. It controls the bands 1 to 8 of an EQ at once, with a column for each band. On plugins without bands, the first row repeats the encoders 1 to 8, and some have more parameters in the other rows, such as the side chain EQ of FabFilter Pro-C 3. See [32 encoders](#32-encoders).
 - Operates in the context of currently selected track, automatically assigning controls (ReaFab actions/commands) to detected plugins based on plugin control map support. Detection is based on plugin and parameter names.
 - Can be controlled and configured via ReaScript API.
 - Plug-in support can be extended practically endlessly with ReaScripting. See `scripts` folder for example.
@@ -29,20 +29,20 @@ A REAPER extension to emulate digital console type of workflow for setting chann
 
 ### 32 encoders
 
-Map the encoders of the controller to the actions ReaFab Grid Encoder 1-32, also in Relative mode. In scripts, they are the commands 33-64. On an EQ:
+Map the encoders of the controller to the actions ReaFab Encoder2 1-32, also in Relative mode. In scripts, they are the commands 33-64. On an EQ:
 
 ```text
-grid encoder  1-8   frequency of bands 1-8
-grid encoder  9-16  gain
-grid encoder 17-24  Q or bandwidth
-grid encoder 25-32  dynamic range, or the type in ReEQ 1
+Encoder2  1-8   frequency of bands 1-8
+Encoder2  9-16  gain
+Encoder2 17-24  Q or bandwidth
+Encoder2 25-32  dynamic range, or the type in ReEQ 1
 ```
 
 Pro-MB has threshold, range, high crossover and level in these rows, and ReaXcomp threshold, ratio, top frequency and gain. The ReaFab Monitor shows what each encoder controls.
 
 - They don't change the selected band, and don't turn on a band that isn't in use. Select the band with the buttons 1 and 2, and press encoder 1 to turn it on, twice in ReEQ 1. ReaEQ needs no such press.
 - The bands above 8 are only on the encoders 1 to 8, which control the selected band.
-- A plugin that only has mappings of your own for the commands 1-24 ignores the grid, until you map the commands 33-64, too.
+- A plugin that only has mappings of your own for the commands 1-24 ignores Encoder2, until you map the commands 33-64, too.
 
 ## Build and test
 

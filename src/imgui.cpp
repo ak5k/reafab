@@ -60,9 +60,9 @@ static void ShowRow(const Selection& selection, const char* name, int firstComma
     }
 }
 
-static bool HasGrid(const Selection& selection)
+static bool HasEncoder2(const Selection& selection)
 {
-    for (int command = FIRST_GRID_ENCODER; command < FIRST_GRID_ENCODER + GRID_ENCODER_COUNT; command++)
+    for (int command = FIRST_ENCODER2; command < FIRST_ENCODER2 + ENCODER2_COUNT; command++)
     {
         if (FindControlTarget(selection.fxName, command))
         {
@@ -109,12 +109,12 @@ static void ImGuiFrame()
         }
         ImGui::Text(ctx, text.c_str());
     }
-    if (HasGrid(selection))
+    if (HasEncoder2(selection))
     {
-        ShowRow(selection, "grid1-8: ", FIRST_GRID_ENCODER);
-        ShowRow(selection, "grid9-16: ", FIRST_GRID_ENCODER + COLUMN_COUNT);
-        ShowRow(selection, "grid17-24: ", FIRST_GRID_ENCODER + (2 * COLUMN_COUNT));
-        ShowRow(selection, "grid25-32: ", FIRST_GRID_ENCODER + (3 * COLUMN_COUNT));
+        ShowRow(selection, "enc2 1-8: ", FIRST_ENCODER2);
+        ShowRow(selection, "enc2 9-16: ", FIRST_ENCODER2 + COLUMN_COUNT);
+        ShowRow(selection, "enc2 17-24: ", FIRST_ENCODER2 + (2 * COLUMN_COUNT));
+        ShowRow(selection, "enc2 25-32: ", FIRST_ENCODER2 + (3 * COLUMN_COUNT));
     }
     ImGui::EndTable(ctx);
 }

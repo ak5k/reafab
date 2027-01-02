@@ -7,7 +7,7 @@ fxId = "ReEQ"
 reaper.Fab_Clear(fxId)
 
 -- map first command
-command = 1 -- first encoder, 1..8 for encoders, 9-24 for push and buttons, 33-64 for the grid of 32 encoders
+command = 1 -- first encoder, 1..8 for encoders, 9-24 for push and buttons, 33-64 for Encoder2 1-32
 paramId = "Filter00 Frequency" -- 00 is a placeholder for selected band number
 control = 8 -- control type, 8 for forced continuous, 1 for direct/autodetect
 bands = 5 -- support for 5 bands, apparently 5 bands can be controlled via API in ReEQ
@@ -78,7 +78,7 @@ reaper.Fab_Map(fxId, 21, "-Filter00 Slope", 1, bands)
 reaper.Fab_Map(fxId, 22, "Filter00 Slope", 1, bands)
 
 -- Phew! Yikes!!! *sigh*
--- now we've succesfully re-created the built-in mapping for ReEQ, apart from the grid of 32 encoders
+-- now we've succesfully re-created the built-in mapping for ReEQ, apart from Encoder2
 
 -- but here it is with less explaining
 

@@ -3,7 +3,7 @@
 local result_path = os.getenv("REAPER_TEST_RESULT")
 local filter = os.getenv("REAPER_TEST_FILTER") or ""
 
-local FIRST_GRID_ENCODER = 33
+local FIRST_ENCODER2 = 33
 local COLUMNS = 8
 
 -- The name of the mapping, and what REAPER finds the plugin by.
@@ -92,8 +92,8 @@ local function check_plugin(plugin, commands)
     if other ~= name then problems[#problems + 1] = ("command %d finds %q, not %s"):format(command, other, name) end
   end
   for _, command in ipairs(commands) do
-    local column = (command - FIRST_GRID_ENCODER) % COLUMNS + 1
-    local is_missing_band = command >= FIRST_GRID_ENCODER and plugin.bands and column > plugin.bands
+    local column = (command - FIRST_ENCODER2) % COLUMNS + 1
+    local is_missing_band = command >= FIRST_ENCODER2 and plugin.bands and column > plugin.bands
     local found, _, parameter = reaper.Fab_Get(command)
     if not found and not is_missing_band then
       problems[#problems + 1] = ("command %d finds no parameter"):format(command)

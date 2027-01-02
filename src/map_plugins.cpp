@@ -17,7 +17,7 @@ struct BuiltInTarget
     double maxval;
 };
 
-// In the grid, a target with bands stands for a row, with one encoder for each band. The first row of an FX without
+// For Encoder2, a target with bands stands for a row, with one encoder for each band. The first row of an FX without
 // bands repeats its encoders 1 to 8. scripts/reafab_dump.lua has the same mappings, as Fab_Dump() writes them.
 static const BuiltInTarget BUILT_IN_TARGETS[] = {
     // clang-format off
@@ -293,7 +293,7 @@ void MapPlugins()
         target.hasMinimum = builtIn.hasLimits;
         target.hasMaximum = builtIn.hasLimits;
         Mapping& mapping = controlMap[builtIn.fxName];
-        if (builtIn.command < FIRST_GRID_ENCODER || builtIn.bands == 0)
+        if (builtIn.command < FIRST_ENCODER2 || builtIn.bands == 0)
         {
             mapping[builtIn.command] = target;
             continue;
@@ -315,7 +315,7 @@ void MapPlugins()
             Mapping::const_iterator target = mapping.second.find(encoder);
             if (target != mapping.second.end() && target->second.bands == 0)
             {
-                mapping.second[FIRST_GRID_ENCODER + encoder - 1] = target->second;
+                mapping.second[FIRST_ENCODER2 + encoder - 1] = target->second;
             }
         }
     }

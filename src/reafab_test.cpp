@@ -83,7 +83,7 @@ TEST_F(ActionTest, ReleasingAButtonIsNoSecondPress)
     EXPECT_EQ(fx->parameters[2].value, 0.75);
 }
 
-class GridEncoderTest : public testing::Test
+class Encoder2Test : public testing::Test
 {
 protected:
     void SetUp() override
@@ -113,7 +113,7 @@ protected:
     GetFunction get = nullptr;
 };
 
-TEST_F(GridEncoderTest, UnderstandsEveryRelativeMode)
+TEST_F(Encoder2Test, UnderstandsEveryRelativeMode)
 {
     RunFakeAction("AK5K_REAFAB34", 1, 1);
     EXPECT_EQ(fx->parameters[1].value, 0.5625);
@@ -125,14 +125,14 @@ TEST_F(GridEncoderTest, UnderstandsEveryRelativeMode)
     EXPECT_EQ(fx->parameters[1].value, 0.5);
 }
 
-TEST_F(GridEncoderTest, RefusesAbsoluteValues)
+TEST_F(Encoder2Test, RefusesAbsoluteValues)
 {
     RunFakeAction("AK5K_REAFAB34", 100, 0);
     EXPECT_EQ(fx->parameters[1].value, 0.5);
     EXPECT_EQ(fakeHost.console, "Not MIDI Relative\n");
 }
 
-TEST_F(GridEncoderTest, DoesNotSelectItsBand)
+TEST_F(Encoder2Test, DoesNotSelectItsBand)
 {
     int bands = 2;
     ASSERT_TRUE(map("My FX", 1, "Band 00 Gain", 1, &bands, nullptr, nullptr, nullptr, nullptr));
@@ -142,7 +142,7 @@ TEST_F(GridEncoderTest, DoesNotSelectItsBand)
     EXPECT_EQ(fx->parameters[1].value, 0.5625);
 }
 
-TEST_F(GridEncoderTest, CommandsOfTheGridAndNotOfFxButtonsCanBeMapped)
+TEST_F(Encoder2Test, CommandsOfEncoder2AndNotOfFxButtonsCanBeMapped)
 {
     for (int command : {33, 64})
     {
@@ -158,7 +158,7 @@ TEST_F(GridEncoderTest, CommandsOfTheGridAndNotOfFxButtonsCanBeMapped)
     }
 }
 
-TEST_F(GridEncoderTest, DoTurnsAGridEncoder)
+TEST_F(Encoder2Test, DoTurnsEncoder2)
 {
     DoFunction turn = (DoFunction)GetRegisteredApi("Do");
     EXPECT_TRUE(turn(34, 127));

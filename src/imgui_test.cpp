@@ -115,16 +115,16 @@ TEST_F(MonitorTest, ShowsTheNameOfAParameterFoundByPosition)
     EXPECT_FALSE(isShown("Freq-*3")); // the plugin has only two bands
 }
 
-TEST_F(MonitorTest, ShowsTheGridOfAnFxThatHasOne)
+TEST_F(MonitorTest, ShowsEncoder2OfAnFxThatHasIt)
 {
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     RunFakeFrame();
-    EXPECT_TRUE(isShown("grid1-8: "));
-    EXPECT_TRUE(isShown("grid25-32: "));
+    EXPECT_TRUE(isShown("enc2 1-8: "));
+    EXPECT_TRUE(isShown("enc2 25-32: "));
     EXPECT_TRUE(isShown("Band 8 Dynamic Range"));
 }
 
-TEST_F(MonitorTest, ShowsNoGridOfAnFxWithoutOne)
+TEST_F(MonitorTest, ShowsNoEncoder2OfAnFxWithoutIt)
 {
     MapFunction map = (MapFunction)GetRegisteredApi("Map");
     ASSERT_TRUE(map("My FX", 1, "Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
@@ -132,7 +132,7 @@ TEST_F(MonitorTest, ShowsNoGridOfAnFxWithoutOne)
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     RunFakeFrame();
     EXPECT_TRUE(isShown("Gain"));
-    EXPECT_FALSE(isShown("grid1-8: "));
+    EXPECT_FALSE(isShown("enc2 1-8: "));
 }
 
 static void ClearTheMappings()

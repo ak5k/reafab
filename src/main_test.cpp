@@ -13,7 +13,7 @@ TEST(PluginEntryTest, LoadRegistersTheActionsAndTheApi)
     {
         lastName = registration.idStr == "AK5K_REAFAB64" ? registration.name : lastName;
     }
-    EXPECT_EQ(lastName, "ReaFab Grid Encoder 32");
+    EXPECT_EQ(lastName, "ReaFab Encoder2 32");
     EXPECT_EQ(CountFakeRegistrations("API_Fab_Map"), 1);
     EXPECT_EQ(fakeHost.console, "");
     UnloadFakePlugin();
