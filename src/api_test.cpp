@@ -9,21 +9,6 @@
 #include <string>
 #include <string.h>
 
-typedef bool (*DoFunction)(int command, int value);
-typedef bool (*GetFunction)(int command, int* fxOut, int* parameterOut);
-typedef bool (*ClearFunction)(const char* id);
-typedef bool (*MapFunction)(
-    const char* fxId,
-    int command,
-    const char* parameterId,
-    int control,
-    const int* bands,
-    const double* step,
-    const double* acceleration,
-    const double* minimum,
-    const double* maximum
-);
-
 struct PublishedFunction
 {
     const char* name;

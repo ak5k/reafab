@@ -301,12 +301,12 @@ static bool OnAction(KbdSectionInfo*, int commandId, int val, int, int relmode, 
         return false;
     }
 
-    bool isTurned = IsTurned(command);
-    if (isTurned && relmode == 0)
+    bool isEncoder = IsEncoder(command);
+    if (isEncoder && relmode == 0)
     {
         ShowConsoleMsg("Not MIDI Relative\n");
     }
-    else if (isTurned || val != 0) // a button sends 0 when it is released
+    else if (isEncoder || val != 0) // a button sends 0 when it is released
     {
         ProcessCommand(command, val, relmode);
     }

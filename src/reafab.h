@@ -58,8 +58,8 @@ typedef std::map<int, ControlTarget> Mapping; // by command
 // By a part of the FX name. The longest one that has the command wins.
 extern std::map<std::string, Mapping> controlMap;
 
-// Both kinds of encoders; the others are buttons
-bool IsTurned(int command);
+// Also in the grid
+bool IsEncoder(int command);
 
 // All but the buttons that select the FX
 bool IsMappable(int command);

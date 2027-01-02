@@ -108,19 +108,6 @@ protected:
         UnloadFakePlugin();
     }
 
-    typedef bool (*GetFunction)(int command, int* fxOut, int* parameterOut);
-    typedef bool (*MapFunction)(
-        const char* fxId,
-        int command,
-        const char* parameterId,
-        int control,
-        const int* bands,
-        const double* step,
-        const double* acceleration,
-        const double* minimum,
-        const double* maximum
-    );
-
     FakeFx* fx = nullptr;
     MapFunction map = nullptr;
     GetFunction get = nullptr;
@@ -173,7 +160,6 @@ TEST_F(GridEncoderTest, CommandsOfTheGridAndNotOfFxButtonsCanBeMapped)
 
 TEST_F(GridEncoderTest, DoTurnsAGridEncoder)
 {
-    typedef bool (*DoFunction)(int command, int value);
     DoFunction turn = (DoFunction)GetRegisteredApi("Do");
     EXPECT_TRUE(turn(34, 127));
     EXPECT_EQ(fx->parameters[1].value, 0.4375);

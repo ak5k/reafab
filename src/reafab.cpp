@@ -26,6 +26,8 @@ class FoundParameter
 public:
     GUID fx{};
     std::string name;
+    std::string nameInFx; // another one when the name is a position
+    int count{0};         // of the parameters of the FX, since a new one can move the positions
     int index{-1};
     double value{0}; // after the last change, which the plugin may have rounded
     double cutOff{0};
@@ -40,7 +42,7 @@ static int selectedSlot = 0;                              // among the supported
 static bool isChainHidden = false;
 static bool isBusy = false;
 
-bool IsTurned(int command)
+bool IsEncoder(int command)
 {
     return (command >= 1 && command <= ENCODER_COUNT)
         || (command >= FIRST_GRID_ENCODER && command < FIRST_GRID_ENCODER + GRID_ENCODER_COUNT);
@@ -215,27 +217,29 @@ int FindParameter(const Selection& selection, int command, const std::string& na
     int count = TrackFX_GetNumParams(selection.track, selection.fx);
     FoundParameter& found = foundParameters[command];
     if (found.index >= 0
-        && found.index < count
+        && found.count == count
         && found.name == name
         && HasGuid(found.fx, selection.track, selection.fx)
-        && GetNameAt(selection, found.index) == name)
+        && GetNameAt(selection, found.index) == found.nameInFx)
     {
         return found.index;
     }
 
     int index = SearchParameter(selection, count, name);
-    if (index == -1 || (found.index == index && found.name == name && HasGuid(found.fx, selection.track, selection.fx)))
+    const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
+    if (index == -1 || !guid)
     {
         return index;
     }
-    const GUID* guid = TrackFX_GetFXGUID(selection.track, selection.fx);
-    found = FoundParameter();
-    if (guid)
+    if (found.index != index || found.name != name || !HasGuid(found.fx, selection.track, selection.fx))
     {
-        found.fx = *guid;
-        found.name = name;
-        found.index = index;
+        found = FoundParameter();
     }
+    found.fx = *guid;
+    found.name = name;
+    found.nameInFx = GetNameAt(selection, index);
+    found.count = count;
+    found.index = index;
     return index;
 }
 
@@ -426,7 +430,7 @@ void ProcessCommand(int command, int val, int relmode)
         return;
     }
     isBusy = true;
-    RunCommand(command, IsTurned(command) ? GetChange(val, relmode) : 1);
+    RunCommand(command, IsEncoder(command) ? GetChange(val, relmode) : 1);
     isBusy = false;
 }
 

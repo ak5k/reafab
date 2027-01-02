@@ -19,9 +19,13 @@ static std::string GetTargetText(const Selection& selection, int command)
     }
     ControlTarget target = *found;
     std::string text = GetParameterName(selection, target);
-    int index = text.find('*') != std::string::npos ? FindParameter(selection, command, text) : -1;
-    if (index != -1)
+    if (text.find('*') != std::string::npos) // a position
     {
+        int index = FindParameter(selection, command, text);
+        if (index == -1)
+        {
+            return "";
+        }
         char name[512] = "";
         TrackFX_GetParamName(selection.track, selection.fx, index, name, sizeof(name));
         text = name;
@@ -105,10 +109,12 @@ static void ImGuiFrame()
         }
         ImGui::Text(ctx, text.c_str());
     }
-    static const char* const gridRowNames[] = {"grid1-8: ", "grid9-16: ", "grid17-24: ", "grid25-32: "};
-    for (int row = 0; row < 4 && HasGrid(selection); row++)
+    if (HasGrid(selection))
     {
-        ShowRow(selection, gridRowNames[row], FIRST_GRID_ENCODER + (row * COLUMN_COUNT));
+        ShowRow(selection, "grid1-8: ", FIRST_GRID_ENCODER);
+        ShowRow(selection, "grid9-16: ", FIRST_GRID_ENCODER + COLUMN_COUNT);
+        ShowRow(selection, "grid17-24: ", FIRST_GRID_ENCODER + (2 * COLUMN_COUNT));
+        ShowRow(selection, "grid25-32: ", FIRST_GRID_ENCODER + (3 * COLUMN_COUNT));
     }
     ImGui::EndTable(ctx);
 }

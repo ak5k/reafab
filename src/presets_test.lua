@@ -52,6 +52,7 @@ local plugins = {
     [1] = "Freq-Low Shelf", [33] = "Freq-Low Shelf", [34] = "Freq-Band 2", [44] = "Gain-High Shelf 4",
     [53] = "BW-High Pass 5",
   }},
+  {"ReaEQ (ReaPlugs Edition)", "ReaEQ (ReaPlugs Edition)"},
   {"ReaGate", "ReaGate (Cockos)"},
   {"ReaLimit", "ReaLimit (Cockos)"},
   {"ReaXcomp", "ReaXcomp (Cockos)", bands = 4},
@@ -130,10 +131,15 @@ local function run()
   local results = {}
   for _, plugin in ipairs(plugins) do
     local name = plugin[1]
+    local commands = mappings[name]
+    mappings[name] = nil
     if not missing[name] and name:find(filter) then
-      local ok, message = pcall(check_plugin, plugin, mappings[name])
+      local ok, message = pcall(check_plugin, plugin, commands)
       results[#results + 1] = ok and "PASS " .. name or ("FAIL %s: %s"):format(name, message)
     end
+  end
+  for name in pairs(mappings) do
+    results[#results + 1] = ("FAIL %s: this test doesn't know the mapping"):format(name)
   end
   write(table.concat(results, "\n") .. "\n")
 end

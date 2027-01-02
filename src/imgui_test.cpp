@@ -71,7 +71,7 @@ TEST_F(MonitorTest, ShowingAnFxDoesNotChangeItsBand)
     RunFakeFrame();
     int fx = -1;
     int parameter = -1;
-    EXPECT_TRUE(((bool (*)(int, int*, int*))GetRegisteredApi("Get"))(2, &fx, &parameter));
+    EXPECT_TRUE(((GetFunction)GetRegisteredApi("Get"))(2, &fx, &parameter));
     EXPECT_EQ(parameter, 0);
 }
 
@@ -98,17 +98,6 @@ TEST_F(MonitorTest, ReplacesAContextThatReaImGuiDropped)
 
 TEST_F(MonitorTest, ShowsEachMappingOnce)
 {
-    typedef bool (*MapFunction)(
-        const char*,
-        int,
-        const char*,
-        int,
-        const int*,
-        const double*,
-        const double*,
-        const double*,
-        const double*
-    );
     MapFunction map = (MapFunction)GetRegisteredApi("Map");
     ASSERT_TRUE(map("Pro-Q 3", 24, "Output Level", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
@@ -123,6 +112,7 @@ TEST_F(MonitorTest, ShowsTheNameOfAParameterFoundByPosition)
     RunFakeAction("AK5K_REAFAB_MONITOR", 0, 0);
     RunFakeFrame();
     EXPECT_TRUE(isShown("Freq-Low Shelf"));
+    EXPECT_FALSE(isShown("Freq-*3")); // the plugin has only two bands
 }
 
 TEST_F(MonitorTest, ShowsTheGridOfAnFxThatHasOne)
@@ -136,17 +126,6 @@ TEST_F(MonitorTest, ShowsTheGridOfAnFxThatHasOne)
 
 TEST_F(MonitorTest, ShowsNoGridOfAnFxWithoutOne)
 {
-    typedef bool (*MapFunction)(
-        const char*,
-        int,
-        const char*,
-        int,
-        const int*,
-        const double*,
-        const double*,
-        const double*,
-        const double*
-    );
     MapFunction map = (MapFunction)GetRegisteredApi("Map");
     ASSERT_TRUE(map("My FX", 1, "Gain", 1, nullptr, nullptr, nullptr, nullptr, nullptr));
     AddFakeFx(AddFakeTrack("Bass"), "My FX", {{"Gain"}});
@@ -158,7 +137,7 @@ TEST_F(MonitorTest, ShowsNoGridOfAnFxWithoutOne)
 
 static void ClearTheMappings()
 {
-    ((bool (*)(const char*))GetRegisteredApi("Clear"))(nullptr);
+    ((ClearFunction)GetRegisteredApi("Clear"))(nullptr);
 }
 
 TEST_F(MonitorTest, MappingsClearedWhileItDrawsAreSafe)

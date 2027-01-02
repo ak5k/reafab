@@ -76,7 +76,23 @@ extern FakeReaper fakeReaper;
 
 void ResetFakeReaper();
 
-// The function that the plugin registered for ReaScript, or null
+// The functions that the plugin registers for ReaScript
+typedef bool (*DoFunction)(int command, int value);
+typedef bool (*GetFunction)(int command, int* fxOut, int* parameterOut);
+typedef bool (*ClearFunction)(const char* id);
+typedef bool (*MapFunction)(
+    const char* fxId,
+    int command,
+    const char* parameterId,
+    int control,
+    const int* bands,
+    const double* step,
+    const double* acceleration,
+    const double* minimum,
+    const double* maximum
+);
+
+// One of them by its name without "Fab_", or null
 void* GetRegisteredApi(const char* name);
 
 // What the user does
